@@ -1,6 +1,6 @@
 [project]
 name = "secrets-rotation"
-version = "0.1.0"
+version = "0.2.0"
 description = "AWS Secrets Manager rotation Lambdas and the Terraform modules that deploy them."
 readme = "README.md"
 license = "MIT"

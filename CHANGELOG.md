@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. Release versions follow
 [Semantic Versioning](https://semver.org/).
 
+## v0.2.0
+
+- Rotators: `random_value`, `iam_access_key` (two-key rotation), and `cloudflare_token` (new token with the same
+  policies through a minter token, or roll in place), over one rotation flow (the Secrets Manager four steps,
+  `AWSPENDING` promoted only after its test).
+- Terraform module `terraform/rotator` that packages the `src/secrets_rotation` package and deploys one rotator with
+  a least-privilege role; the Lambda handler is `secrets_rotation.composition.<rotator>.lambda_handler`.
+- Terraform module `terraform/bootstrap`: S3 state bucket with KMS, GitHub Actions OIDC provider, and plan and apply
+  roles per repository for the `terraform.yml` workflow of `fbrissi/github-actions`, with each repository's state
+  isolated from the others.
+- Domain-Driven Design layout (`domain`, `application`, `infrastructure`, `interfaces`, `composition`) with the
+  layer contracts enforced, 95%+ branch coverage, and secret-leak tests for every rotator and step.
+
 ## v0.1.0
 
 - Repository tooling: Python 3.13 project configuration (ruff, pytest, 95% statement and branch coverage, import-linter
