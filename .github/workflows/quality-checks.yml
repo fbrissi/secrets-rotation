@@ -115,7 +115,7 @@ jobs:
   release-note:
     name: Quality / release-note
     if: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
-    uses: fbrissi/github-actions/.github/workflows/release-note.yml@v2
+    uses: fbrissi/github-actions/.github/workflows/release-note.yml@v3
     permissions:
       contents: read
 
