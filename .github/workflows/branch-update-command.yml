@@ -1,0 +1,53 @@
+name: Branch Update Command
+
+# When Quality Checks fails on a pull request whose branches are behind (a release/* base behind main, or the head
+# behind its base), comments one suggestion that mentions the responsible people. Someone with write access then
+# comments `/branch-update` (optional instructions for the review on the next lines) to run the shared Branch Update
+# for each step: main into the release base, then the base into the head, each only after a safe read-only agent
+# review, never forced; a step that does not update stops the next. Both events run this file from main.
+on:
+  workflow_run:
+    workflows: [Quality Checks]
+    types: [completed]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  suggest:
+    name: Suggest Branch Update
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main'
+    uses: fbrissi/github-actions/.github/workflows/branch-update-suggest.yml@v2
+    permissions:
+      contents: read
+      pull-requests: write
+    with:
+      environment: code-review
+    secrets:
+      AGENT_APP_PRIVATE_KEY: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+
+  command:
+    name: Branch Update Command
+    if: >-
+      github.event_name == 'issue_comment' && github.ref == 'refs/heads/main' &&
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/branch-update') &&
+      github.event.comment.user.type != 'Bot' &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+    uses: fbrissi/github-actions/.github/workflows/branch-update-command.yml@v2
+    permissions:
+      contents: write
+      pull-requests: write
+    with:
+      environment: code-review
+      harness: ${{ vars.AI_HARNESS }}
+      opencode-model: ${{ vars.OPENCODE_MODEL_BRANCH_UPDATE || vars.OPENCODE_MODEL }}
+      opencode-variant: ${{ vars.OPENCODE_VARIANT_BRANCH_UPDATE || vars.OPENCODE_VARIANT }}
+      claude-model: ${{ vars.CLAUDE_MODEL_BRANCH_UPDATE || vars.CLAUDE_MODEL }}
+      claude-effort: ${{ vars.CLAUDE_EFFORT_BRANCH_UPDATE || vars.CLAUDE_EFFORT }}
+    secrets:
+      AGENT_APP_PRIVATE_KEY: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      OPEN_AI_TOKEN: ${{ secrets.OPEN_AI_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

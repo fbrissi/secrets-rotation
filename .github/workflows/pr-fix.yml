@@ -1,0 +1,54 @@
+name: PR Fix
+
+# Dispatched by PR Feedback and Merge Decision on the default branch, so a pull request cannot change its own fixer.
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to fix
+        required: true
+        type: string
+      instructions:
+        description: Extra instructions for this run only, appended to the agent prompt.
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  pr-fix:
+    name: PR Fix
+    if: github.ref == 'refs/heads/main'
+    uses: fbrissi/github-actions/.github/workflows/pr-fix.yml@v2
+    permissions:
+      checks: write
+      issues: read
+      pull-requests: read
+    with:
+      pr-number: ${{ inputs.pr_number }}
+      instructions: ${{ inputs.instructions }}
+      # Release branches into main and the dependency updates (hotfix/ into main, bugfix/ into a release); other pull
+      # requests opt in with the ai:auto-fix label.
+      branch-prefixes: release/ hotfix/ bugfix/
+      max-rounds: 3
+      # Past max-rounds a green head gets the merge decision instead of an escalation.
+      merge-workflow: merge-decision.yml
+      environment: code-review
+      ai-skills-ref: v1
+      harness: ${{ vars.AI_HARNESS }}
+      opencode-model: ${{ vars.OPENCODE_MODEL_PR_FIX || vars.OPENCODE_MODEL }}
+      opencode-variant: ${{ vars.OPENCODE_VARIANT_PR_FIX || vars.OPENCODE_VARIANT }}
+      claude-model: ${{ vars.CLAUDE_MODEL_PR_FIX || vars.CLAUDE_MODEL }}
+      claude-effort: ${{ vars.CLAUDE_EFFORT_PR_FIX || vars.CLAUDE_EFFORT }}
+      # Python 3.13 from the runner (its tool cache on GitHub-hosted runners) in .venv, with the pinned dev group.
+      install-command: |
+        py="$(command -v python3.13 || true)"
+        if [ -z "$py" ]; then py="$(ls -d /opt/hostedtoolcache/Python/3.13.*/x64/bin/python3 2>/dev/null | sort -V | tail -n 1 || true)"; fi
+        "${py:-python3}" -m venv .venv
+        .venv/bin/python -m pip install --upgrade pip
+        .venv/bin/python -m pip install --group dev
+    secrets:
+      AGENT_APP_PRIVATE_KEY: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      OPEN_AI_TOKEN: ${{ secrets.OPEN_AI_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

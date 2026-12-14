@@ -1,0 +1,9 @@
+{
+    "$schema": "https://raw.githubusercontent.com/kompassdev/kompass/main/kompass.schema.json",
+    "defaults": {
+        "baseBranch": "main"
+    },
+    "shared": {
+        "prApprove": true
+    }
+}
