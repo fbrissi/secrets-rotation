@@ -1,0 +1,54 @@
+name: Branch Update
+
+# Run by hand from main, once per branch, to bring a branch up to date with another, for example a release branch that
+# missed a hotfix merged into main. An agent reviews the incoming commits read-only and only a safe verdict updates the
+# target, with a fast-forward or a merge commit. It never force-pushes and never resolves conflicts: a conflict is
+# reported for a person to merge.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Branch to bring up to date, for example release/v0.6.0.
+        required: true
+        type: string
+      source:
+        description: Branch brought into the target.
+        required: false
+        type: string
+        default: main
+      dry_run:
+        description: Inspect and decide, but do not update the target.
+        required: false
+        type: boolean
+        default: false
+      instructions:
+        description: Extra instructions for this run only, appended to the agent prompt.
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  update:
+    name: Branch Update
+    if: github.ref == 'refs/heads/main'
+    uses: fbrissi/github-actions/.github/workflows/branch-update.yml@v2
+    permissions:
+      contents: write
+      pull-requests: write
+    with:
+      target: ${{ inputs.target }}
+      source: ${{ inputs.source }}
+      dry-run: ${{ inputs.dry_run }}
+      instructions: ${{ inputs.instructions }}
+      environment: code-review
+      harness: ${{ vars.AI_HARNESS }}
+      opencode-model: ${{ vars.OPENCODE_MODEL_BRANCH_UPDATE || vars.OPENCODE_MODEL }}
+      opencode-variant: ${{ vars.OPENCODE_VARIANT_BRANCH_UPDATE || vars.OPENCODE_VARIANT }}
+      claude-model: ${{ vars.CLAUDE_MODEL_BRANCH_UPDATE || vars.CLAUDE_MODEL }}
+      claude-effort: ${{ vars.CLAUDE_EFFORT_BRANCH_UPDATE || vars.CLAUDE_EFFORT }}
+    secrets:
+      AGENT_APP_PRIVATE_KEY: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      OPEN_AI_TOKEN: ${{ secrets.OPEN_AI_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

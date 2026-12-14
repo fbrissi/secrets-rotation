@@ -1,0 +1,19 @@
+name: Release Orchestrator
+
+# Merging a pull request into main creates the tag and GitHub release of its CHANGELOG.md heading. Nothing is
+# deployed from here: consumers pin the Terraform modules by tag.
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  release:
+    name: Release
+    if: ${{ github.event.pull_request.merged == true }}
+    uses: fbrissi/github-actions/.github/workflows/release.yml@v2
+    permissions:
+      actions: write
+      contents: write

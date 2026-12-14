@@ -1,0 +1,123 @@
+[project]
+name = "secrets-rotation"
+version = "0.1.0"
+description = "AWS Secrets Manager rotation Lambdas and the Terraform modules that deploy them."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+# Runtime: the standard library plus the boto3 that the AWS Lambda Python runtime provides. Add nothing here.
+dependencies = []
+
+[dependency-groups]
+# Development and CI only (`python -m pip install --group dev`, pip 25.1 or later). boto3 is here for the tests; the
+# Lambda runtime provides it in production.
+dev = [
+    "boto3==1.44.23",
+    "import-linter==2.17",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.7",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "B",   # flake8-bugbear
+    "E",   # pycodestyle errors
+    "F",   # pyflakes
+    "G",   # logging format: no f-strings or concatenation in log calls
+    "I",   # isort
+    "LOG", # flake8-logging
+    "PT",  # flake8-pytest-style
+    "RUF", # ruff-specific
+    "S",   # flake8-bandit
+    "SIM", # flake8-simplify
+    "T20", # no print: log through logging, never print a value
+    "UP",  # pyupgrade
+    "W",   # pycodestyle warnings
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert, and use fake credentials as fixtures.
+"tests/**" = ["S101", "S105", "S106", "S107"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-config", "--strict-markers"]
+
+[tool.coverage.run]
+source = ["secrets_rotation"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "class .*\\(Protocol\\):",
+    "@(abc\\.)?abstractmethod",
+]
+
+# Layer contracts of docs/architecture.md, checked with `PYTHONPATH=src lint-imports`. The architecture test under
+# tests/architecture also enforces that the domain imports only the standard library, which import-linter cannot
+# express as an allow-list.
+[tool.importlinter]
+root_packages = ["secrets_rotation"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Domain depends on nothing outward"
+type = "forbidden"
+source_modules = ["secrets_rotation.domain"]
+forbidden_modules = [
+    "secrets_rotation.application",
+    "secrets_rotation.infrastructure",
+    "secrets_rotation.interfaces",
+    "secrets_rotation.composition",
+    "boto3",
+    "botocore",
+]
+
+[[tool.importlinter.contracts]]
+name = "Application depends on the domain only"
+type = "forbidden"
+source_modules = ["secrets_rotation.application"]
+forbidden_modules = [
+    "secrets_rotation.infrastructure",
+    "secrets_rotation.interfaces",
+    "secrets_rotation.composition",
+    "boto3",
+    "botocore",
+]
+
+[[tool.importlinter.contracts]]
+name = "Infrastructure implements domain ports"
+type = "forbidden"
+source_modules = ["secrets_rotation.infrastructure"]
+forbidden_modules = [
+    "secrets_rotation.application",
+    "secrets_rotation.interfaces",
+    "secrets_rotation.composition",
+]
+
+[[tool.importlinter.contracts]]
+name = "Interfaces stay thin"
+type = "forbidden"
+source_modules = ["secrets_rotation.interfaces"]
+forbidden_modules = [
+    "secrets_rotation.infrastructure",
+    "secrets_rotation.composition",
+    "boto3",
+    "botocore",
+]

@@ -1,0 +1,173 @@
+name: Quality Checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches:
+      - main
+      - 'release/**'
+  workflow_dispatch:
+  schedule:
+    - cron: '0 9 * * 0'
+
+concurrency:
+  group: quality-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  # Lint, format, layer contracts, and tests with the coverage gate of pyproject.toml. Skipped with a notice while
+  # the repository has no src/ package.
+  python:
+    name: Quality / python
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: scope
+        name: Detect the Python package
+        run: |
+          if [ -d src ]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::No src/ directory: the Python checks are skipped.'
+          fi
+      - if: ${{ steps.scope.outputs.present == 'true' }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install the dev dependencies
+        if: ${{ steps.scope.outputs.present == 'true' }}
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --group dev
+      - name: Lint
+        if: ${{ steps.scope.outputs.present == 'true' }}
+        run: ruff check .
+      - name: Format
+        if: ${{ steps.scope.outputs.present == 'true' }}
+        run: ruff format --check .
+      - name: Layer contracts
+        if: ${{ steps.scope.outputs.present == 'true' }}
+        env:
+          PYTHONPATH: src
+        run: lint-imports
+      - name: Tests and coverage
+        if: ${{ steps.scope.outputs.present == 'true' }}
+        run: pytest --cov --cov-report=term-missing
+      - name: Publish the coverage summary
+        if: ${{ always() && steps.scope.outputs.present == 'true' }}
+        run: |
+          if [ -f .coverage ]; then
+            {
+              echo '## Python coverage'
+              echo
+              python -m coverage report --format=markdown || true
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # Skipped with a notice while the repository has no terraform/ directory.
+  terraform:
+    name: Quality / terraform
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: scope
+        name: Detect the Terraform modules
+        run: |
+          if [ -d terraform ]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::No terraform/ directory: the Terraform checks are skipped.'
+          fi
+      - if: ${{ steps.scope.outputs.present == 'true' }}
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - name: Format
+        if: ${{ steps.scope.outputs.present == 'true' }}
+        run: terraform fmt -check -recursive terraform
+      - name: Validate
+        if: ${{ steps.scope.outputs.present == 'true' }}
+        run: |
+          terraform -chdir=terraform/rotator init -backend=false -input=false
+          terraform -chdir=terraform/rotator validate
+          terraform -chdir=terraform/bootstrap init -backend=false -input=false
+          terraform -chdir=terraform/bootstrap validate
+      - name: Test
+        if: ${{ steps.scope.outputs.present == 'true' }}
+        run: terraform -chdir=terraform/bootstrap test
+
+  release-note:
+    name: Quality / release-note
+    if: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
+    uses: fbrissi/github-actions/.github/workflows/release-note.yml@v2
+    permissions:
+      contents: read
+
+  quality-jobs:
+    name: Quality Checks
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    needs: [python, terraform, release-note]
+    if: ${{ always() && !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Validate quality results
+        env:
+          PYTHON_RESULT: ${{ needs.python.result }}
+          TERRAFORM_RESULT: ${{ needs.terraform.result }}
+          RELEASE_NOTE_RESULT: ${{ needs.release-note.result }}
+        run: |
+          set -euo pipefail
+
+          if [ "$PYTHON_RESULT" != 'success' ] || [ "$TERRAFORM_RESULT" != 'success' ]; then
+            echo "Python result: $PYTHON_RESULT"
+            echo "Terraform result: $TERRAFORM_RESULT"
+            exit 1
+          fi
+
+          if [ "$RELEASE_NOTE_RESULT" != 'success' ] && [ "$RELEASE_NOTE_RESULT" != 'skipped' ]; then
+            echo "Release note result: $RELEASE_NOTE_RESULT"
+            exit 1
+          fi
+
+      # No QA: the repository has no UI or runtime environment to exercise, so the review alone drives the loop
+      # (PR Feedback dispatches PR Fix or Merge Decision from each review).
+      - name: Dispatch Code Review
+        if: ${{ success() && github.event_name == 'pull_request' && vars.CODE_REVIEW_ENABLED != 'false' }}
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const pullRequest = context.payload.pull_request;
+            // The default branch runs the caller, so a pull request cannot change its own reviewer.
+            try {
+              await github.rest.actions.createWorkflowDispatch({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                workflow_id: 'code-review.yml',
+                ref: context.payload.repository.default_branch,
+                inputs: {
+                  pr_number: String(pullRequest.number),
+                },
+              });
+            } catch (error) {
+              // A caller that is not on the default branch yet (the pull request that adds it) is not an error.
+              if (error.status !== 404) throw error;
+              core.warning(`code-review.yml is not on ${context.payload.repository.default_branch} yet; it was not dispatched.`);
+            }
