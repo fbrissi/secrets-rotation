@@ -72,6 +72,70 @@ The first value of a secret is either set once by hand (`aws secretsmanager put-
 Outputs: `function_arn`, `role_arn`. Requires Terraform 1.11 or later. The package is built from this repository at
 the pinned ref, so no release artifact is downloaded.
 
+## Terraform backend bootstrap
+
+`terraform/bootstrap` prepares one AWS account for the `terraform.yml` workflow of `fbrissi/github-actions`: the S3
+state bucket and its KMS key, the GitHub Actions OIDC provider, and one plan role and one apply role per repository.
+
+```hcl
+module "bootstrap" {
+  source = "github.com/fbrissi/secrets-rotation//terraform/bootstrap?ref=v0.2.0"
+
+  name              = "acme-terraform"
+  state_bucket_name = "acme-terraform-state"
+
+  repositories = {
+    "acme/infra" = {
+      roots             = ["org", "network"]
+      apply_policy_arns = ["arn:aws:iam::aws:policy/AdministratorAccess"]
+    }
+  }
+}
+```
+
+- **State:** versioned bucket with SSE-KMS (bucket key), public access blocked, TLS only, and objects written with
+  any encryption but `aws:kms` denied. Saved plans under `plans/` expire after `plan_retention_days`; previous state
+  versions after `noncurrent_version_retention_days`. The bucket has `prevent_destroy`.
+- **Plan role:** trusts `pull_request` and the default branch (comments run there) of its repository. It reads the
+  state, writes its lock files and saved plans, and never writes the state. `ReadOnlyAccess` by default.
+- **Apply role:** trusts only the environments `terraform-<root>` of its repository, so the environment's protection
+  rules guard every apply. It writes the state and reads and deletes saved plans. Give it `apply_policy_arns`.
+- **Isolation:** with several repositories in one bucket, the bucket policy denies each repository's `state/` and
+  `plans/` prefixes to the roles of the others, even when `ReadOnlyAccess` or `AdministratorAccess` would allow them.
+- **Other accounts:** an account that only runs roots (no bucket) uses `create_state_backend = false` and
+  `state_kms_key_arn`; the backend account grants its roles with `external_principals`.
+
+The `github_variables` output lists, per repository, the variables the workflow reads (`TF_STATE_BUCKET`,
+`TF_STATE_REGION`, `TF_STATE_KMS_KEY_ID`, `TF_PLAN_ROLE_ARN`, `TF_APPLY_ROLE_ARN`); none is a secret.
+`TF_STATE_KMS_KEY_ID` is required: without it the backend asks for SSE-S3, which the bucket denies.
+
+### First apply
+
+The bootstrap creates the backend it would be stored in, so its first apply is local, with administrator credentials
+(SSO), and its state moves into the bucket afterwards:
+
+```bash
+terraform init && terraform apply
+# add backend "s3" {} to the configuration, then:
+terraform init -migrate-state \
+  -backend-config="bucket=<state_bucket_name>" \
+  -backend-config="key=state/bootstrap/<account>.tfstate" \
+  -backend-config="region=<region>" \
+  -backend-config="kms_key_id=<state_kms_key_arn>" \
+  -backend-config="encrypt=true" -backend-config="use_lockfile=true"
+```
+
+Keep the bootstrap outside the workflow: its apply role could otherwise rewrite its own trust. Later changes are local
+applies too.
+
+### Limits
+
+- The plan role runs the code of the pull request and can write any saved plan of its repository. A collaborator with
+  write access can already apply their own pull request, so approvals (`required-approvals`) are what protect another
+  pull request's plan; review who has write access.
+- Repositories with customized OIDC subject claims need their own trust: this module trusts the default
+  `repo:<owner>/<name>:...` subjects.
+
 ## Security
 
 - The Lambdas never log secret values; errors from third-party APIs keep only the error messages.
@@ -84,4 +148,5 @@ the pinned ref, so no release artifact is downloaded.
 ```bash
 python3 -m unittest discover -s tests -v
 terraform -chdir=terraform/rotator init -backend=false && terraform -chdir=terraform/rotator validate
+terraform -chdir=terraform/bootstrap init -backend=false && terraform -chdir=terraform/bootstrap test
 ```

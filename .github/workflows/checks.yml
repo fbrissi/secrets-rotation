@@ -42,3 +42,7 @@ jobs:
         run: |
           terraform -chdir=terraform/rotator init -backend=false -input=false
           terraform -chdir=terraform/rotator validate
+          terraform -chdir=terraform/bootstrap init -backend=false -input=false
+          terraform -chdir=terraform/bootstrap validate
+      - name: Test
+        run: terraform -chdir=terraform/bootstrap test
