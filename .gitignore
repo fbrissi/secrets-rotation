@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.terraform/
+.terraform.lock.hcl
+*.zip
+.DS_Store
