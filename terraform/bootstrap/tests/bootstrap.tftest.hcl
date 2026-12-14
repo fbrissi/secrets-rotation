@@ -27,7 +27,7 @@ variables {
   state_bucket_name = "acme-terraform-state"
   repositories = {
     "acme/infra" = { roots = ["org", "network"], apply_policy_arns = ["arn:aws:iam::aws:policy/AdministratorAccess"] }
-    "acme/site"  = { roots = ["main"], default_branch = "trunk" }
+    "acme/site"  = { roots = ["main"], default_branch = "trunk", owner_id = "10", repository_id = "20" }
   }
   external_principals = {
     stacks = { repository = "acme/infra", role_arns = ["arn:aws:iam::222222222222:role/stacks-apply"] }
@@ -41,8 +41,10 @@ run "trust" {
     condition = jsondecode(aws_iam_role.plan["acme/site"].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == [
       "repo:acme/site:pull_request",
       "repo:acme/site:ref:refs/heads/trunk",
+      "repo:acme@10/site@20:pull_request",
+      "repo:acme@10/site@20:ref:refs/heads/trunk",
     ]
-    error_message = "Plan role must trust pull requests and the default branch only."
+    error_message = "Plan role must trust pull requests and the default branch only, in both subject formats."
   }
 
   assert {

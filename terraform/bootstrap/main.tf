@@ -36,20 +36,30 @@ locals {
   roles = {
     for repository, config in var.repositories : repository => merge(config, {
       slug = lower(replace(repository, "/", "-"))
+      subject_prefixes = concat(
+        ["repo:${repository}"],
+        config.owner_id == "" || config.repository_id == "" ? [] : [
+          "repo:${split("/", repository)[0]}@${config.owner_id}/${split("/", repository)[1]}@${config.repository_id}"
+        ],
+      )
     })
   }
 
   plan_subjects = {
-    for repository, config in local.roles : repository => [
-      "repo:${repository}:pull_request",
-      "repo:${repository}:ref:refs/heads/${config.default_branch}",
-    ]
+    for repository, config in local.roles : repository => flatten([
+      for prefix in config.subject_prefixes : [
+        "${prefix}:pull_request",
+        "${prefix}:ref:refs/heads/${config.default_branch}",
+      ]
+    ])
   }
 
   apply_subjects = {
-    for repository, config in local.roles : repository => [
-      for root in config.roots : "repo:${repository}:environment:${var.environment_prefix}${root}"
-    ]
+    for repository, config in local.roles : repository => flatten([
+      for prefix in config.subject_prefixes : [
+        for root in config.roots : "${prefix}:environment:${var.environment_prefix}${root}"
+      ]
+    ])
   }
 
   kms_actions = ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey", "kms:DescribeKey"]

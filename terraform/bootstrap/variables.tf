@@ -42,10 +42,13 @@ variable "repositories" {
     GitHub repositories ("owner/name") whose Terraform roots run in this account. Each gets a plan role (pull
     requests and comments on the default branch) and an apply role (only the environments <environment_prefix><root>).
     plan_policy_arns and apply_policy_arns are attached to the roles; *_assume_role_arns are roles of other accounts
-    the providers assume.
+    the providers assume. owner_id and repository_id (GitHub numeric ids) also trust the immutable subjects
+    "repo:<owner>@<owner_id>/<name>@<repository_id>:...", which repositories created after GitHub enabled them send.
   EOT
   type = map(object({
     roots                  = list(string)
+    owner_id               = optional(string, "")
+    repository_id          = optional(string, "")
     default_branch         = optional(string, "main")
     plan_policy_arns       = optional(list(string), ["arn:aws:iam::aws:policy/ReadOnlyAccess"])
     apply_policy_arns      = optional(list(string), [])

@@ -133,8 +133,9 @@ applies too.
 - The plan role runs the code of the pull request and can write any saved plan of its repository. A collaborator with
   write access can already apply their own pull request, so approvals (`required-approvals`) are what protect another
   pull request's plan; review who has write access.
-- Repositories with customized OIDC subject claims need their own trust: this module trusts the default
-  `repo:<owner>/<name>:...` subjects.
+- The roles trust the default `repo:<owner>/<name>:...` subjects and, with `owner_id` and `repository_id`, the
+  immutable `repo:<owner>@<owner_id>/<name>@<repository_id>:...` ones. Other customized subject claims need their
+  own trust.
 
 ## Security
 
