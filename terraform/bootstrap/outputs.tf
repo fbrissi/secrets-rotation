@@ -26,12 +26,18 @@ output "apply_role_arns" {
 output "github_variables" {
   description = "Repository variables the terraform.yml workflow of fbrissi/github-actions reads, per repository. None is a secret."
   value = {
-    for repository in keys(local.roles) : repository => {
-      TF_STATE_BUCKET     = var.state_bucket_name
-      TF_STATE_REGION     = data.aws_region.current.region
-      TF_STATE_KMS_KEY_ID = local.kms_key_arn
-      TF_PLAN_ROLE_ARN    = aws_iam_role.plan[repository].arn
-      TF_APPLY_ROLE_ARN   = aws_iam_role.apply[repository].arn
-    }
+    for repository in keys(local.roles) : repository => merge(
+      {
+        TF_STATE_BUCKET     = var.state_bucket_name
+        TF_STATE_REGION     = data.aws_region.current.region
+        TF_STATE_KMS_KEY_ID = local.kms_key_arn
+        TF_PLAN_ROLE_ARN    = aws_iam_role.plan[repository].arn
+        TF_APPLY_ROLE_ARN   = aws_iam_role.apply[repository].arn
+      },
+      contains(keys(aws_secretsmanager_secret.env), repository) ? {
+        TF_PLAN_ENV_SECRET_ID  = aws_secretsmanager_secret.env[repository].name
+        TF_APPLY_ENV_SECRET_ID = aws_secretsmanager_secret.env[repository].name
+      } : {},
+    )
   }
 }

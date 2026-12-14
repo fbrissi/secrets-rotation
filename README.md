@@ -102,11 +102,15 @@ module "bootstrap" {
   rules guard every apply. It writes the state and reads and deletes saved plans. Give it `apply_policy_arns`.
 - **Isolation:** with several repositories in one bucket, the bucket policy denies each repository's `state/` and
   `plans/` prefixes to the roles of the others, even when `ReadOnlyAccess` or `AdministratorAccess` would allow them.
+- **Provider credentials:** `env_secret = true` creates the empty secret `terraform/<owner>/<name>` that both roles
+  read. Set its value by hand to a JSON object of environment variables (`{"TF_VAR_cloudflare_api_token": "..."}`);
+  the workflow exports them masked. Declare those variables `ephemeral = true` so they stay out of the saved plan.
 - **Other accounts:** an account that only runs roots (no bucket) uses `create_state_backend = false` and
   `state_kms_key_arn`; the backend account grants its roles with `external_principals`.
 
 The `github_variables` output lists, per repository, the variables the workflow reads (`TF_STATE_BUCKET`,
-`TF_STATE_REGION`, `TF_STATE_KMS_KEY_ID`, `TF_PLAN_ROLE_ARN`, `TF_APPLY_ROLE_ARN`); none is a secret.
+`TF_STATE_REGION`, `TF_STATE_KMS_KEY_ID`, `TF_PLAN_ROLE_ARN`, `TF_APPLY_ROLE_ARN`, and with `env_secret` also
+`TF_PLAN_ENV_SECRET_ID` and `TF_APPLY_ENV_SECRET_ID`); none is a secret.
 `TF_STATE_KMS_KEY_ID` is required: without it the backend asks for SSE-S3, which the bucket denies.
 
 ### First apply

@@ -490,6 +490,48 @@ resource "aws_iam_role_policy" "apply_backend" {
   })
 }
 
+# Provider credentials of each repository: the container only, its value is set by hand and never reaches a state.
+
+resource "aws_secretsmanager_secret" "env" {
+  for_each = { for repository, config in local.roles : repository => config if config.env_secret }
+
+  name        = "terraform/${each.key}"
+  description = "Provider credentials of the Terraform roots of ${each.key}: JSON object of environment variables."
+  tags        = var.tags
+}
+
+resource "aws_iam_role_policy" "plan_env_secret" {
+  for_each = aws_secretsmanager_secret.env
+
+  name = "terraform-env-secret"
+  role = aws_iam_role.plan[each.key].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "ReadEnvSecret"
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
+      Resource = each.value.arn
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "apply_env_secret" {
+  for_each = aws_secretsmanager_secret.env
+
+  name = "terraform-env-secret"
+  role = aws_iam_role.apply[each.key].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "ReadEnvSecret"
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
+      Resource = each.value.arn
+    }]
+  })
+}
+
 resource "aws_iam_role_policy_attachment" "plan" {
   for_each = local.plan_attachments
 

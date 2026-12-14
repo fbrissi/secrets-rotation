@@ -27,7 +27,7 @@ variables {
   state_bucket_name = "acme-terraform-state"
   repositories = {
     "acme/infra" = { roots = ["org", "network"], apply_policy_arns = ["arn:aws:iam::aws:policy/AdministratorAccess"] }
-    "acme/site"  = { roots = ["main"], default_branch = "trunk", owner_id = "10", repository_id = "20" }
+    "acme/site"  = { roots = ["main"], default_branch = "trunk", owner_id = "10", repository_id = "20", env_secret = true }
   }
   external_principals = {
     stacks = { repository = "acme/infra", role_arns = ["arn:aws:iam::222222222222:role/stacks-apply"] }
@@ -58,6 +58,20 @@ run "trust" {
   assert {
     condition     = aws_iam_role.apply["acme/infra"].name == "acme-terraform-acme-infra-apply"
     error_message = "Unexpected role name."
+  }
+}
+
+run "env_secret" {
+  command = plan
+
+  assert {
+    condition     = aws_secretsmanager_secret.env["acme/site"].name == "terraform/acme/site" && !contains(keys(aws_secretsmanager_secret.env), "acme/infra")
+    error_message = "Only repositories with env_secret get a provider credentials secret."
+  }
+
+  assert {
+    condition     = output.github_variables["acme/site"].TF_PLAN_ENV_SECRET_ID == "terraform/acme/site" && !contains(keys(output.github_variables["acme/infra"]), "TF_PLAN_ENV_SECRET_ID")
+    error_message = "The secret name must be exported as a workflow variable."
   }
 }
 
