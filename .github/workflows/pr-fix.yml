@@ -26,8 +26,11 @@ jobs:
       issues: read
       pull-requests: read
     with:
-      aws-role-to-assume: ${{ vars.AI_SECRETS_ROLE_ARN }}
-      secrets-id: ${{ vars.AI_SECRETS_ID }}
+      aws-role-to-assume: ${{ vars.AI_MODELS_ROLE_ARN }}
+      secrets-id: ${{ vars.AI_MODELS_SECRET_ID }}
+      app-role-to-assume: ${{ vars.AI_APPS_ROLE_ARN }}
+      app-secrets-id: ${{ vars.AI_APPS_SECRET_ID }}
+      publish-environment: ai-publish
       pr-number: ${{ inputs.pr_number }}
       instructions: ${{ inputs.instructions }}
       # Release branches into main and the dependency updates (hotfix/ into main, bugfix/ into a release); other pull
