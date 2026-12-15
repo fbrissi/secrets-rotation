@@ -21,8 +21,11 @@ jobs:
       contents: read
       pull-requests: read
     with:
-      aws-role-to-assume: ${{ vars.AI_SECRETS_ROLE_ARN }}
-      secrets-id: ${{ vars.AI_SECRETS_ID }}
+      aws-role-to-assume: ${{ vars.AI_MODELS_ROLE_ARN }}
+      secrets-id: ${{ vars.AI_MODELS_SECRET_ID }}
+      app-role-to-assume: ${{ vars.AI_APPS_ROLE_ARN }}
+      app-secrets-id: ${{ vars.AI_APPS_SECRET_ID }}
+      publish-environment: ai-publish
       pr-number: ${{ inputs.pr_number }}
       # Python 3.13 from the runner (its tool cache on GitHub-hosted runners) in .venv, with the pinned dev group.
       install-command: |
