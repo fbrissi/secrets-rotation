@@ -28,15 +28,21 @@ concurrency:
 jobs:
   dependency-update:
     name: AI Dependency Update
-    # Skipped while the client-id variable is empty; a missing private key fails the run (AGENT_APP_CLIENT_ID variable and AGENT_APP_PRIVATE_KEY secret).
+    # Skipped while the client-id variable is empty. The agent's token comes from the task App (TASK_APP_CLIENT_ID, key in the task secret); publish jobs use the apps secret.
     if: github.ref == 'refs/heads/main' && vars.AGENT_APP_CLIENT_ID != ''
     uses: fbrissi/github-actions/.github/workflows/ai-task.yml@v3
     permissions:
       id-token: write
       contents: read
     with:
-      aws-role-to-assume: ${{ vars.AI_SECRETS_ROLE_ARN }}
-      secrets-id: ${{ vars.AI_SECRETS_ID }}
+      aws-role-to-assume: ${{ vars.AI_MODELS_ROLE_ARN }}
+      secrets-id: ${{ vars.AI_MODELS_SECRET_ID }}
+      app-role-to-assume: ${{ vars.AI_APPS_ROLE_ARN }}
+      app-secrets-id: ${{ vars.AI_APPS_SECRET_ID }}
+      publish-environment: ai-publish
+      task-role-to-assume: ${{ vars.AI_TASK_ROLE_ARN }}
+      task-secrets-id: ${{ vars.AI_TASK_SECRET_ID }}
+      task-environment: ai-task
       task: dependency-update
       harness: ${{ vars.AI_HARNESS }}
       opencode-model: ${{ vars.OPENCODE_MODEL_DEPENDENCY_UPDATE || vars.OPENCODE_MODEL }}

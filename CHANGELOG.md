@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Release versions follow
 [Semantic Versioning](https://semver.org/).
 
+## v0.1.2
+
+- AI workflows read their credentials split by job (`fbrissi/github-actions` v3.4): model tokens for the agent jobs,
+  App keys only for publish jobs in `ai-publish`, and a task App key for the dependency-update agent in `ai-task`
+  (variables `AI_MODELS_*`, `AI_APPS_*`, `AI_TASK_*`, `TASK_APP_CLIENT_ID`). The agent jobs no longer read App keys.
+
 ## v0.1.1
 
 - AI workflows move to `fbrissi/github-actions@v3` and read their credentials from AWS Secrets Manager through GitHub
