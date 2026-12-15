@@ -18,14 +18,15 @@ jobs:
   suggest:
     name: Suggest Branch Update
     if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/main'
-    uses: fbrissi/github-actions/.github/workflows/branch-update-suggest.yml@v2
+    uses: fbrissi/github-actions/.github/workflows/branch-update-suggest.yml@v3
     permissions:
+      id-token: write
       contents: read
       pull-requests: write
     with:
+      aws-role-to-assume: ${{ vars.AI_SECRETS_ROLE_ARN }}
+      secrets-id: ${{ vars.AI_SECRETS_ID }}
       environment: code-review
-    secrets:
-      AGENT_APP_PRIVATE_KEY: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
 
   command:
     name: Branch Update Command
@@ -35,19 +36,17 @@ jobs:
       startsWith(github.event.comment.body, '/branch-update') &&
       github.event.comment.user.type != 'Bot' &&
       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
-    uses: fbrissi/github-actions/.github/workflows/branch-update-command.yml@v2
+    uses: fbrissi/github-actions/.github/workflows/branch-update-command.yml@v3
     permissions:
+      id-token: write
       contents: write
       pull-requests: write
     with:
+      aws-role-to-assume: ${{ vars.AI_SECRETS_ROLE_ARN }}
+      secrets-id: ${{ vars.AI_SECRETS_ID }}
       environment: code-review
       harness: ${{ vars.AI_HARNESS }}
       opencode-model: ${{ vars.OPENCODE_MODEL_BRANCH_UPDATE || vars.OPENCODE_MODEL }}
       opencode-variant: ${{ vars.OPENCODE_VARIANT_BRANCH_UPDATE || vars.OPENCODE_VARIANT }}
       claude-model: ${{ vars.CLAUDE_MODEL_BRANCH_UPDATE || vars.CLAUDE_MODEL }}
       claude-effort: ${{ vars.CLAUDE_EFFORT_BRANCH_UPDATE || vars.CLAUDE_EFFORT }}
-    secrets:
-      AGENT_APP_PRIVATE_KEY: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
-      OPEN_AI_TOKEN: ${{ secrets.OPEN_AI_TOKEN }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
