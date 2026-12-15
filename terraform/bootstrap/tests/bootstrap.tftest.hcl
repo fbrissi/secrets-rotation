@@ -70,8 +70,50 @@ run "env_secret" {
   }
 
   assert {
-    condition     = output.github_variables["acme/site"].TF_PLAN_ENV_SECRET_ID == "terraform/acme/site" && !contains(keys(output.github_variables["acme/infra"]), "TF_PLAN_ENV_SECRET_ID")
-    error_message = "The secret name must be exported as a workflow variable."
+    condition     = output.github_variables["acme/site"].TF_APPLY_ENV_SECRET_ID == "terraform/acme/site" && !contains(keys(output.github_variables["acme/infra"]), "TF_APPLY_ENV_SECRET_ID")
+    error_message = "The apply secret name must be exported as a workflow variable."
+  }
+
+  assert {
+    condition     = !contains(keys(output.github_variables["acme/site"]), "TF_PLAN_ENV_SECRET_ID") && length(aws_iam_role_policy.plan_env_secret) == 0
+    error_message = "The plan role, which pull requests can assume, must never read the apply credentials."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy_attachment.plan) == 0
+    error_message = "The plan role gets no AWS policy unless plan_policy_arns asks for one."
+  }
+}
+
+run "plan_env_secret" {
+  command = plan
+
+  variables {
+    repositories = {
+      "acme/site" = { roots = ["main"], env_secret = true, plan_env_secret = true }
+    }
+  }
+
+  override_resource {
+    target          = aws_secretsmanager_secret.env["acme/site"]
+    override_during = plan
+    values          = { arn = "arn:aws:secretsmanager:us-east-1:111111111111:secret:terraform/acme/site-apply" }
+  }
+
+  override_resource {
+    target          = aws_secretsmanager_secret.plan_env["acme/site"]
+    override_during = plan
+    values          = { arn = "arn:aws:secretsmanager:us-east-1:111111111111:secret:terraform/acme/site/plan-plan" }
+  }
+
+  assert {
+    condition     = aws_secretsmanager_secret.plan_env["acme/site"].name == "terraform/acme/site/plan" && output.github_variables["acme/site"].TF_PLAN_ENV_SECRET_ID == "terraform/acme/site/plan"
+    error_message = "plan_env_secret creates the plan secret and exports its name."
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.plan_env_secret["acme/site"].policy).Statement[0].Resource == aws_secretsmanager_secret.plan_env["acme/site"].arn && jsondecode(aws_iam_role_policy.apply_env_secret["acme/site"].policy).Statement[0].Resource == aws_secretsmanager_secret.env["acme/site"].arn
+    error_message = "Each role reads only its own secret."
   }
 }
 

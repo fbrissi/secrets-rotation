@@ -15,6 +15,10 @@ All notable changes to this project are documented here. Release versions follow
   isolated from the others.
 - Domain-Driven Design layout (`domain`, `application`, `infrastructure`, `interfaces`, `composition`) with the
   layer contracts enforced, 95%+ branch coverage, and secret-leak tests for every rotator and step.
+- Security: in `terraform/bootstrap` only the apply role reads `terraform/<owner>/<name>`; the plan role, which pull
+  requests can assume, reads its own `terraform/<owner>/<name>/plan` (`plan_env_secret`) and gets no AWS policy by
+  default (`plan_policy_arns` was `ReadOnlyAccess`). `terraform/rotator` lets Secrets Manager invoke it only for the
+  listed secrets (`source_arn`).
 
 ## v0.1.1
 

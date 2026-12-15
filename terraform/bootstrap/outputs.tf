@@ -34,8 +34,10 @@ output "github_variables" {
         TF_PLAN_ROLE_ARN    = aws_iam_role.plan[repository].arn
         TF_APPLY_ROLE_ARN   = aws_iam_role.apply[repository].arn
       },
+      contains(keys(aws_secretsmanager_secret.plan_env), repository) ? {
+        TF_PLAN_ENV_SECRET_ID = aws_secretsmanager_secret.plan_env[repository].name
+      } : {},
       contains(keys(aws_secretsmanager_secret.env), repository) ? {
-        TF_PLAN_ENV_SECRET_ID  = aws_secretsmanager_secret.env[repository].name
         TF_APPLY_ENV_SECRET_ID = aws_secretsmanager_secret.env[repository].name
       } : {},
     )

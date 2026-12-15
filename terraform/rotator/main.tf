@@ -150,10 +150,14 @@ resource "aws_lambda_function" "rotator" {
   depends_on = [aws_iam_role_policy.rotator]
 }
 
+# One permission per rotated secret: Secrets Manager may invoke the rotator only on behalf of those secrets.
 resource "aws_lambda_permission" "secrets_manager" {
-  statement_id   = "SecretsManagerRotation"
+  for_each = { for index, arn in var.secret_arns : tostring(index) => arn }
+
+  statement_id   = "SecretsManagerRotation${each.key}"
   action         = "lambda:InvokeFunction"
   function_name  = aws_lambda_function.rotator.function_name
   principal      = "secretsmanager.amazonaws.com"
   source_account = data.aws_caller_identity.current.account_id
+  source_arn     = each.value
 }

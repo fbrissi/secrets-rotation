@@ -44,16 +44,20 @@ variable "repositories" {
     plan_policy_arns and apply_policy_arns are attached to the roles; *_assume_role_arns are roles of other accounts
     the providers assume. owner_id and repository_id (GitHub numeric ids) also trust the immutable subjects
     "repo:<owner>@<owner_id>/<name>@<repository_id>:...", which repositories created after GitHub enabled them send.
-    env_secret creates an empty Secrets Manager secret (value set by hand) that both roles read: a JSON object of
-    environment variables for the providers, e.g. {"TF_VAR_cloudflare_api_token": "..."}.
+    env_secret creates an empty Secrets Manager secret "terraform/<owner>/<name>" (value set by hand) that only the
+    apply role reads: a JSON object of environment variables for the providers, e.g.
+    {"TF_VAR_cloudflare_api_token": "..."}. plan_env_secret creates a second one, "terraform/<owner>/<name>/plan",
+    that only the plan role reads, for read-only provider credentials: the plan role trusts pull requests, so it must
+    never reach the apply credentials. plan_policy_arns is empty by default; attach only what the plan must read.
   EOT
   type = map(object({
     roots                  = list(string)
     owner_id               = optional(string, "")
     repository_id          = optional(string, "")
     env_secret             = optional(bool, false)
+    plan_env_secret        = optional(bool, false)
     default_branch         = optional(string, "main")
-    plan_policy_arns       = optional(list(string), ["arn:aws:iam::aws:policy/ReadOnlyAccess"])
+    plan_policy_arns       = optional(list(string), [])
     apply_policy_arns      = optional(list(string), [])
     plan_assume_role_arns  = optional(list(string), [])
     apply_assume_role_arns = optional(list(string), [])

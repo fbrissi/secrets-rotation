@@ -106,20 +106,21 @@ module "bootstrap" {
   any encryption but `aws:kms` denied. Saved plans under `plans/` expire after `plan_retention_days`; previous state
   versions after `noncurrent_version_retention_days`. The bucket has `prevent_destroy`.
 - **Plan role:** trusts `pull_request` and the default branch (comments run there) of its repository. It reads the
-  state, writes its lock files and saved plans, and never writes the state. `ReadOnlyAccess` by default.
+  state, writes its lock files and saved plans, and never writes the state. No AWS policy by default: give it `plan_policy_arns` for what the plan must read.
 - **Apply role:** trusts only the environments `terraform-<root>` of its repository, so the environment's protection
   rules guard every apply. It writes the state and reads and deletes saved plans. Give it `apply_policy_arns`.
 - **Isolation:** with several repositories in one bucket, the bucket policy denies each repository's `state/` and
   `plans/` prefixes to the roles of the others, even when `ReadOnlyAccess` or `AdministratorAccess` would allow them.
-- **Provider credentials:** `env_secret = true` creates the empty secret `terraform/<owner>/<name>` that both roles
-  read. Set its value by hand to a JSON object of environment variables (`{"TF_VAR_cloudflare_api_token": "..."}`);
+- **Provider credentials:** `env_secret = true` creates the empty secret `terraform/<owner>/<name>`, read only by the
+  apply role. `plan_env_secret = true` creates `terraform/<owner>/<name>/plan`, read only by the plan role, for
+  read-only credentials: the plan role trusts pull requests, so it never reads the apply credentials. Set each value by hand to a JSON object of environment variables (`{"TF_VAR_cloudflare_api_token": "..."}`);
   the workflow exports them masked. Declare those variables `ephemeral = true` so they stay out of the saved plan.
 - **Other accounts:** an account that only runs roots (no bucket) uses `create_state_backend = false` and
   `state_kms_key_arn`; the backend account grants its roles with `external_principals`.
 
 The `github_variables` output lists, per repository, the variables the workflow reads (`TF_STATE_BUCKET`,
-`TF_STATE_REGION`, `TF_STATE_KMS_KEY_ID`, `TF_PLAN_ROLE_ARN`, `TF_APPLY_ROLE_ARN`, and with `env_secret` also
-`TF_PLAN_ENV_SECRET_ID` and `TF_APPLY_ENV_SECRET_ID`); none is a secret.
+`TF_STATE_REGION`, `TF_STATE_KMS_KEY_ID`, `TF_PLAN_ROLE_ARN`, `TF_APPLY_ROLE_ARN`, `TF_APPLY_ENV_SECRET_ID` with `env_secret`, and
+`TF_PLAN_ENV_SECRET_ID` with `plan_env_secret`); none is a secret.
 `TF_STATE_KMS_KEY_ID` is required: without it the backend asks for SSE-S3, which the bucket denies.
 
 ### First apply

@@ -490,18 +490,28 @@ resource "aws_iam_role_policy" "apply_backend" {
   })
 }
 
-# Provider credentials of each repository: the container only, its value is set by hand and never reaches a state.
+# Provider credentials of each repository: the containers only, their values are set by hand and never reach a state.
+# The apply credentials are read only by the apply role; the plan role, which pull requests can assume, gets its own
+# secret for read-only credentials.
 
 resource "aws_secretsmanager_secret" "env" {
   for_each = { for repository, config in local.roles : repository => config if config.env_secret }
 
   name        = "terraform/${each.key}"
-  description = "Provider credentials of the Terraform roots of ${each.key}: JSON object of environment variables."
+  description = "Provider credentials of the Terraform roots of ${each.key} (apply role only): JSON object of environment variables."
+  tags        = var.tags
+}
+
+resource "aws_secretsmanager_secret" "plan_env" {
+  for_each = { for repository, config in local.roles : repository => config if config.plan_env_secret }
+
+  name        = "terraform/${each.key}/plan"
+  description = "Read-only provider credentials of the Terraform roots of ${each.key} (plan role only): JSON object of environment variables."
   tags        = var.tags
 }
 
 resource "aws_iam_role_policy" "plan_env_secret" {
-  for_each = aws_secretsmanager_secret.env
+  for_each = aws_secretsmanager_secret.plan_env
 
   name = "terraform-env-secret"
   role = aws_iam_role.plan[each.key].id
