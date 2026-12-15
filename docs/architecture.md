@@ -15,7 +15,7 @@ src/secrets_rotation/
   interfaces/      Lambda entrypoints: map the rotation event to the use case, nothing else
   composition/     one composition root per rotator: wires the concrete adapters from environment configuration
 tests/
-  unit/{domain,application,infrastructure,interfaces}/
+  unit/{domain,application,infrastructure,interfaces,composition}/
   architecture/    enforces the dependency rule
 terraform/
   rotator/         packages and deploys one rotator with a least-privilege role
@@ -69,6 +69,7 @@ The domain owns what a rotation means, independent of AWS:
   - `SecretStore`: describe a secret, read a value by stage or version, put a pending value, move a stage.
   - `CredentialIssuer`: what each rotator does to the external system: create the new credential from the current
     value, apply it, prove it works, and clean up after promotion.
+  - `ValueGenerator`: a source of new random values (Secrets Manager `GetRandomPassword` in production).
 
 Invariants live here, close to the model: a pending version is promoted only after its test passes, keys a rotator
 does not own are kept, and a version already `AWSCURRENT` is a no-op.
@@ -138,6 +139,8 @@ Tests follow the layers:
 - `tests/unit/infrastructure`: each adapter against stubbed boto3 clients (`botocore.stub.Stubber`) or a fake
   `urllib` opener, covering success, malformed upstream responses, upstream errors, and configuration errors.
 - `tests/unit/interfaces`: event mapping and malformed events.
+- `tests/unit/composition`: each composition root end to end over fake clients, its environment configuration,
+  and the secret-leak tests (every rotator and step, success and failure paths).
 - `tests/architecture`: the dependency rule.
 
 Tests never call real AWS or third-party APIs. Statement and branch coverage stay at 95% or higher
