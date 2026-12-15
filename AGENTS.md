@@ -99,3 +99,6 @@ UI or test environment, so the review alone drives the loop.
   after a safe read-only agent review, never forced.
 - One App (`AGENT_APP_*`) reviews, fixes, and rates, in the `code-review` environment. Model variables: `AI_HARNESS`,
   `CLAUDE_MODEL`, `CLAUDE_EFFORT`, `OPENCODE_MODEL`, `OPENCODE_VARIANT`, and their `_<STAGE>` overrides.
+- The AI workflows use `fbrissi/github-actions@v3` and read their credentials (App private key, model tokens) from
+  AWS Secrets Manager through GitHub OIDC: the variables `AI_SECRETS_ROLE_ARN` and `AI_SECRETS_ID` name the role and
+  the shared secret. GitHub holds no secret; never add one to a workflow.

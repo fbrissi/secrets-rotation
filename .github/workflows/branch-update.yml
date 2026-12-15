@@ -32,11 +32,14 @@ jobs:
   update:
     name: Branch Update
     if: github.ref == 'refs/heads/main'
-    uses: fbrissi/github-actions/.github/workflows/branch-update.yml@v2
+    uses: fbrissi/github-actions/.github/workflows/branch-update.yml@v3
     permissions:
+      id-token: write
       contents: write
       pull-requests: write
     with:
+      aws-role-to-assume: ${{ vars.AI_SECRETS_ROLE_ARN }}
+      secrets-id: ${{ vars.AI_SECRETS_ID }}
       target: ${{ inputs.target }}
       source: ${{ inputs.source }}
       dry-run: ${{ inputs.dry_run }}
@@ -47,8 +50,3 @@ jobs:
       opencode-variant: ${{ vars.OPENCODE_VARIANT_BRANCH_UPDATE || vars.OPENCODE_VARIANT }}
       claude-model: ${{ vars.CLAUDE_MODEL_BRANCH_UPDATE || vars.CLAUDE_MODEL }}
       claude-effort: ${{ vars.CLAUDE_EFFORT_BRANCH_UPDATE || vars.CLAUDE_EFFORT }}
-    secrets:
-      AGENT_APP_PRIVATE_KEY: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
-      OPEN_AI_TOKEN: ${{ secrets.OPEN_AI_TOKEN }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
