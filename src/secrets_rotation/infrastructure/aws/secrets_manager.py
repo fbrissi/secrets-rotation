@@ -51,6 +51,17 @@ class SecretsManagerStore:
             VersionStages=[VersionStage.PENDING.value],
         )
 
+    def put_current(self, secret_id: str, token: str, value: SecretValue) -> None:
+        call(
+            SERVICE,
+            "PutSecretValue",
+            self._client.put_secret_value,
+            SecretId=secret_id,
+            ClientRequestToken=token,
+            SecretString=value.to_json(),
+            VersionStages=[VersionStage.CURRENT.value],
+        )
+
     def move_stage(self, secret_id: str, stage: str, to_version: str, from_version: str | None) -> None:
         kwargs = {"SecretId": secret_id, "VersionStage": str(stage), "MoveToVersionId": to_version}
         if from_version:

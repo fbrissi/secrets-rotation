@@ -1,6 +1,6 @@
 [project]
 name = "secrets-rotation"
-version = "0.2.0"
+version = "0.3.0"
 description = "AWS Secrets Manager rotation Lambdas and the Terraform modules that deploy them."
 readme = "README.md"
 license = "MIT"
@@ -43,8 +43,8 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Tests assert, and use fake credentials as fixtures.
-"tests/**" = ["S101", "S105", "S106", "S107"]
+# Tests assert, use fake credentials as fixtures, and build fixture SQL for throwaway roles.
+"tests/**" = ["S101", "S105", "S106", "S107", "S608"]
 
 [tool.ruff.format]
 quote-style = "double"

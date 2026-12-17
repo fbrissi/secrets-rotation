@@ -49,7 +49,15 @@ class _Versions:
         return None
 
     def put(self, secret_id: str, token: str, text: str, stages: list[str]) -> None:
-        self.store[secret_id][token] = {"value": text, "stages": list(stages)}
+        versions = self.store.setdefault(secret_id, {})
+        if CURRENT in stages:
+            for data in versions.values():
+                if PREVIOUS in data["stages"]:
+                    data["stages"].remove(PREVIOUS)
+                if CURRENT in data["stages"]:
+                    data["stages"].remove(CURRENT)
+                    data["stages"].append(PREVIOUS)
+        versions[token] = {"value": text, "stages": list(stages)}
 
     def move(self, secret_id: str, stage: str, to_version: str, from_version: str | None) -> None:
         versions = self.store[secret_id]
@@ -91,6 +99,10 @@ class InMemoryStore(_Versions):
     def move_stage(self, secret_id: str, stage: str, to_version: str, from_version: str | None) -> None:
         self.calls.append(("move_stage", secret_id, stage, to_version, from_version))
         self.move(secret_id, stage, to_version, from_version)
+
+    def put_current(self, secret_id: str, token: str, value: SecretValue) -> None:
+        self.calls.append(("put_current", secret_id, token))
+        self.put(secret_id, token, value.to_json(), [CURRENT])
 
 
 class FakeSecretsManager(_Versions):

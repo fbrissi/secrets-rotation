@@ -20,6 +20,10 @@ class SecretStore(Protocol):
     def move_stage(self, secret_id: str, stage: str, to_version: str, from_version: str | None) -> None:
         """Move `stage` to `to_version`, removing it from `from_version` when given."""
 
+    def put_current(self, secret_id: str, token: str, value: SecretValue) -> None:
+        """Store `value` as version `token` of another secret, directly as AWSCURRENT (a secret kept in sync by a
+        rotation, not rotated itself). Idempotent for the same token and value."""
+
 
 class CredentialIssuer(Protocol):
     """What a rotator does to the external system that owns the credential."""

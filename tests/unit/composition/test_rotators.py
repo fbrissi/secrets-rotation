@@ -2,10 +2,11 @@
 
 import json
 import re
+from typing import ClassVar
 
 import pytest
 
-from secrets_rotation.composition import cloudflare_token, iam_access_key, random_value
+from secrets_rotation.composition import cloudflare_token, iam_access_key, postgres_alternating_users, random_value
 from secrets_rotation.domain.errors import (
     ConfigurationError,
     CredentialTestError,
@@ -163,6 +164,72 @@ class TestCloudflareToken:
         assert world.secrets.current("minter")["token"] == "rolled"
         first = world.opener.requests[0][0]
         assert (first.get_method(), first.get_header("Authorization")) == ("PUT", "Bearer old")
+
+
+class TestPostgresAlternatingUsers:
+    APP: ClassVar[dict] = {"engine": "postgres", "host": "proxy.example.internal", "port": 5432, "dbname": "app"}
+
+    @pytest.fixture
+    def db(self, world, monkeypatch):
+        monkeypatch.setenv("ADMIN_SECRET_ID", "rotator")
+        monkeypatch.setenv("USER_SECRET_ID_FORMAT", "{secret_id}/proxy-{suffix}")
+        world.secrets.add("rotator", {"host": "rds.example.internal", "username": "rotator", "password": "admin"})
+        world.postgres.add_role("rotator", "admin")
+        world.postgres.add_role("app_a")
+        world.postgres.add_role("app_b")
+        return world
+
+    def test_bootstraps_from_a_seed_and_alternates(self, db):
+        db.secrets.add("db", {**self.APP, "username": "app_b"})
+        rotate(postgres_alternating_users.lambda_handler, db.secrets, "db", token="v2")
+        first = db.secrets.current("db")
+        assert (first["username"], first["password"]) == ("app_a", "generated-1-40")
+        assert db.secrets.current("db/proxy-a") == {"username": "app_a", "password": "generated-1-40"}
+
+        rotate(postgres_alternating_users.lambda_handler, db.secrets, "db", token="v3")
+        second = db.secrets.current("db")
+        assert (second["username"], second["password"]) == ("app_b", "generated-2-40")
+        assert db.secrets.current("db/proxy-b")["password"] == "generated-2-40"
+        assert db.secrets.current("db/proxy-a")["password"] == "generated-1-40"
+        assert db.postgres.roles["app_a"].verifier.startswith("SCRAM-SHA-256$4096:")
+        assert db.tls[0][:2] == ("verify-full", "")
+
+    def test_reads_tls_and_suffix_configuration(self, db, monkeypatch):
+        monkeypatch.setenv("SSL_MODE", "require")
+        monkeypatch.setenv("SSL_ROOT_CERT", "")
+        monkeypatch.setenv("USER_SUFFIXES", " _blue , _green ")
+        monkeypatch.delenv("USER_SECRET_ID_FORMAT")
+        db.postgres.add_role("app_green")
+        db.secrets.add("db", {**self.APP, "username": "app_blue"})
+        rotate(postgres_alternating_users.lambda_handler, db.secrets, "db")
+        assert db.secrets.current("db")["username"] == "app_green"
+        assert db.tls[0][:2] == ("require", "")
+        assert sorted(db.secrets.store) == ["db", "rotator"]
+
+    def test_failed_login_keeps_awscurrent(self, db, monkeypatch):
+        monkeypatch.setenv("TEST_TIMEOUT_SECONDS", "0")
+        db.secrets.add("db", {**self.APP, "username": "app_a", "password": "current"})
+        rotate(postgres_alternating_users.lambda_handler, db.secrets, "db", steps=("createSecret", "setSecret"))
+        db.postgres.fail_logins = 5
+        with pytest.raises(CredentialTestError):
+            postgres_alternating_users.lambda_handler(event("db", "testSecret"), None)
+        assert db.secrets.current("db")["username"] == "app_a"
+        assert db.secrets.store["db"]["v2"]["stages"] == [PENDING]
+
+    @pytest.mark.parametrize(
+        ("env", "match"),
+        [
+            ({"ADMIN_SECRET_ID": ""}, "ADMIN_SECRET_ID is empty"),
+            ({"TEST_TIMEOUT_SECONDS": "soon"}, "TEST_TIMEOUT_SECONDS is not a number"),
+            ({"SSL_MODE": "disable"}, "SSL mode 'disable'"),
+        ],
+    )
+    def test_configuration_errors_fail_every_step(self, db, monkeypatch, env, match):
+        for key, value in env.items():
+            monkeypatch.setenv(key, value)
+        db.secrets.add("db", {**self.APP, "username": "app_a"})
+        with pytest.raises(ConfigurationError, match=match):
+            postgres_alternating_users.lambda_handler(event("db", "createSecret"), None)
 
 
 def test_sts_client_uses_the_new_key(monkeypatch):

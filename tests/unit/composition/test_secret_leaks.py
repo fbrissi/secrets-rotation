@@ -9,7 +9,7 @@ import traceback
 
 import pytest
 
-from secrets_rotation.composition import cloudflare_token, iam_access_key, random_value
+from secrets_rotation.composition import cloudflare_token, iam_access_key, postgres_alternating_users, random_value
 from secrets_rotation.domain.errors import RotationError
 from tests.fakes import STEPS, client_error
 from tests.unit.composition.helpers import event
@@ -58,11 +58,26 @@ def setup_cloudflare_roll(world, monkeypatch):
     return cloudflare_token.lambda_handler, "minter"
 
 
+def setup_postgres(world, monkeypatch):
+    monkeypatch.setenv("ADMIN_SECRET_ID", "rotator")
+    monkeypatch.setenv("USER_SECRET_ID_FORMAT", "{secret_id}/proxy-{suffix}")
+    monkeypatch.setenv("SSL_MODE", "require")
+    monkeypatch.setenv("TEST_TIMEOUT_SECONDS", "0")
+    world.secrets.password = SENTINEL
+    world.secrets.add("db", {"host": "proxy", "dbname": "app", "username": "app_a", "password": f"{SENTINEL}-current"})
+    world.secrets.add("rotator", {"host": "rds", "username": "rotator", "password": f"{SENTINEL}-admin"})
+    world.postgres.add_role("rotator", f"{SENTINEL}-admin")
+    world.postgres.add_role("app_a", f"{SENTINEL}-current")
+    world.postgres.add_role("app_b")
+    return postgres_alternating_users.lambda_handler, "db"
+
+
 ROTATORS = {
     "random_value": setup_random_value,
     "iam_access_key": setup_iam_access_key,
     "cloudflare_token": setup_cloudflare_token,
     "cloudflare_token_roll": setup_cloudflare_roll,
+    "postgres_alternating_users": setup_postgres,
 }
 
 
@@ -96,6 +111,18 @@ def iam_never_authenticates(world, secret_id):
 def iam_delete_fails(world, secret_id):
     world.iam.keys.append("AKIAEXTRA")
     world.iam.fail["DeleteAccessKey"] = client_error("DeleteAccessKey", "AccessDenied", "denied")
+
+
+def postgres_admin_rejected(world, secret_id):
+    world.postgres.add_role("rotator", f"{SENTINEL}-changed")
+
+
+def postgres_role_missing(world, secret_id):
+    del world.postgres.roles["app_b"]
+
+
+def postgres_login_fails(world, secret_id):
+    world.postgres.fail_logins = 10
 
 
 def cloudflare_route(method, path, status, body):
@@ -138,6 +165,15 @@ FAILURES = {
         cloudflare_route("GET", "/user/tokens/verify", 200, {"success": False, "errors": [], "result": SENTINEL}),
     ],
     ("cloudflare_token_roll", "finishSecret"): [fail_secrets("UpdateSecretVersionStage")],
+    ("postgres_alternating_users", "createSecret"): [fail_secrets("GetRandomPassword"), current_not_json],
+    ("postgres_alternating_users", "setSecret"): [
+        pending_not_json,
+        postgres_admin_rejected,
+        postgres_role_missing,
+        fail_secrets("PutSecretValue"),
+    ],
+    ("postgres_alternating_users", "testSecret"): [postgres_login_fails, pending_not_json],
+    ("postgres_alternating_users", "finishSecret"): [fail_secrets("UpdateSecretVersionStage")],
 }
 
 CASES = [(rotator, step) for rotator in ROTATORS for step in STEPS]

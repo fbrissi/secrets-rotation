@@ -57,7 +57,7 @@ def test_every_rotator_has_one_composition_root_with_a_lambda_handler():
     roots = sorted(
         path.stem for path in (PACKAGE / "composition").glob("*.py") if path.stem not in {"__init__", "runtime"}
     )
-    assert roots == ["cloudflare_token", "iam_access_key", "random_value"]
+    assert roots == ["cloudflare_token", "iam_access_key", "postgres_alternating_users", "random_value"]
     for root in roots:
         tree = ast.parse((PACKAGE / "composition" / f"{root}.py").read_text())
         assert "lambda_handler" in {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}

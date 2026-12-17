@@ -103,6 +103,27 @@ def test_put_pending(client):
     SecretsManagerStore(client).put_pending(SECRET, V2, SecretValue({"key": SENTINEL}))
 
 
+def test_put_current(client):
+    client.stubber.add_response(
+        "put_secret_value",
+        {},
+        {
+            "SecretId": SECRET,
+            "ClientRequestToken": V2,
+            "SecretString": json.dumps({"key": SENTINEL}),
+            "VersionStages": ["AWSCURRENT"],
+        },
+    )
+    SecretsManagerStore(client).put_current(SECRET, V2, SecretValue({"key": SENTINEL}))
+
+
+def test_put_current_upstream_error_hides_the_value(client):
+    client.stubber.add_client_error("put_secret_value", "AccessDeniedException", "denied", 400)
+    with pytest.raises(UpstreamError) as error:
+        SecretsManagerStore(client).put_current(SECRET, V2, SecretValue({"k": SENTINEL}))
+    assert SENTINEL not in str(error.value)
+
+
 def test_put_pending_upstream_error_hides_the_value(client):
     client.stubber.add_client_error("put_secret_value", "LimitExceededException", "too many versions", 400)
     with pytest.raises(UpstreamError) as error:
