@@ -14,10 +14,11 @@ terraform {
 }
 
 locals {
-  rotators = ["random_value", "iam_access_key", "cloudflare_token"]
-  source   = "${path.module}/../../src"
+  source = "${path.module}/../../src"
 
   minter_arns = var.minter_secret_arn == "" ? [] : [var.minter_secret_arn]
+  admin_arns  = var.admin_secret_arn == "" ? [] : [var.admin_secret_arn]
+  in_vpc      = length(var.subnet_ids) > 0
 
   rotator_statements = {
     random_value = [
@@ -32,6 +33,15 @@ locals {
     cloudflare_token = length(local.minter_arns) == 0 ? [] : [
       { actions = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"], resources = local.minter_arns },
     ]
+    postgres_alternating_users = concat(
+      [{ actions = ["secretsmanager:GetRandomPassword"], resources = ["*"] }],
+      length(local.admin_arns) == 0 ? [] : [
+        { actions = ["secretsmanager:GetSecretValue"], resources = local.admin_arns },
+      ],
+      length(var.user_secret_arns) == 0 ? [] : [
+        { actions = ["secretsmanager:PutSecretValue"], resources = var.user_secret_arns },
+      ],
+    )
   }
 
   environment = merge(
@@ -41,6 +51,14 @@ locals {
       EXCLUDE_PUNCTUATION = tostring(var.exclude_punctuation)
     } : {},
     var.rotator == "cloudflare_token" ? { MINTER_SECRET_ID = var.minter_secret_arn } : {},
+    var.rotator == "postgres_alternating_users" ? {
+      ADMIN_SECRET_ID       = var.admin_secret_arn
+      USER_SUFFIXES         = join(",", var.user_suffixes)
+      USER_SECRET_ID_FORMAT = var.user_secret_id_format
+      SSL_MODE              = var.ssl_mode
+      SSL_ROOT_CERT         = var.ssl_root_cert
+      TEST_TIMEOUT_SECONDS  = tostring(var.test_timeout_seconds)
+    } : {},
   )
 }
 
@@ -99,6 +117,24 @@ data "aws_iam_policy_document" "rotator" {
     }
   }
 
+  # Lambda in a VPC: the service manages the function's network interfaces with the execution role. These EC2
+  # actions do not support resource-level scoping for DescribeNetworkInterfaces, so they apply to "*".
+  dynamic "statement" {
+    for_each = local.in_vpc ? [1] : []
+
+    content {
+      sid = "VpcNetworkInterfaces"
+      actions = [
+        "ec2:CreateNetworkInterface",
+        "ec2:DescribeNetworkInterfaces",
+        "ec2:DeleteNetworkInterface",
+        "ec2:AssignPrivateIpAddresses",
+        "ec2:UnassignPrivateIpAddresses",
+      ]
+      resources = ["*"]
+    }
+  }
+
   dynamic "statement" {
     for_each = local.rotator_statements[var.rotator]
 
@@ -130,9 +166,18 @@ resource "aws_lambda_function" "rotator" {
   handler          = "secrets_rotation.composition.${var.rotator}.lambda_handler"
   filename         = data.archive_file.package.output_path
   source_code_hash = data.archive_file.package.output_base64sha256
-  timeout          = 120
+  timeout          = var.timeout
   memory_size      = 256
   tags             = var.tags
+
+  dynamic "vpc_config" {
+    for_each = local.in_vpc ? [1] : []
+
+    content {
+      subnet_ids         = var.subnet_ids
+      security_group_ids = var.security_group_ids
+    }
+  }
 
   logging_config {
     log_format = "Text"
