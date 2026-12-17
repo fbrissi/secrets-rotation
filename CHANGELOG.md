@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. Release versions follow
 [Semantic Versioning](https://semver.org/).
 
+## v0.3.0
+
+- Rotator `postgres_alternating_users`: PostgreSQL credentials alternating between two login roles (`_a` / `_b`) that
+  act as a group role owning the objects. It sets the new password on the role not in use as a SCRAM-SHA-256
+  verifier (never the clear text), optionally writes the per-user secret RDS Proxy reads, retries the login through
+  the secret's host, and keeps the previous role valid until the next rotation. A first value without a password
+  bootstraps the pair.
+- PostgreSQL client in the standard library (TLS always on, `verify-full` by default; SCRAM-SHA-256, MD5), so the
+  package keeps no runtime dependencies. Errors keep only the SQLSTATE.
+- `terraform/rotator`: VPC placement (`subnet_ids`, `security_group_ids`), `timeout`, and the PostgreSQL inputs
+  (`admin_secret_arn` read-only, `user_secret_arns` write-only, `user_suffixes`, `user_secret_id_format`, `ssl_mode`,
+  `ssl_root_cert`, `test_timeout_seconds`).
+- `SecretStore.put_current` for secrets a rotation keeps in sync without rotating them.
+- Integration tests against a real PostgreSQL 18 over TLS, skipped unless `POSTGRES_ROTATION_TEST_HOST` is set.
+
 ## v0.2.0
 
 - Rotators: `random_value`, `iam_access_key` (two-key rotation), and `cloudflare_token` (new token with the same

@@ -11,7 +11,7 @@ src/secrets_rotation/
   domain/          rotation step enum, version stages, value objects, errors, ports (SecretStore, CredentialIssuer)
   application/     RotateSecret use case: the four Secrets Manager steps over the domain ports
   infrastructure/  adapters: aws (Secrets Manager store, IAM access keys), cloudflare (token API over urllib),
-                   random value generator
+                   postgres (alternating users over a standard-library protocol client), random value generator
   interfaces/      Lambda entrypoints: map the rotation event to the use case, nothing else
   composition/     one composition root per rotator: wires the concrete adapters from environment configuration
 tests/
@@ -66,7 +66,8 @@ The domain owns what a rotation means, independent of AWS:
 - Errors: a rotation error that must fail the step (Secrets Manager retries and keeps `AWSCURRENT`) and the specific
   invariants it covers (unknown step, rotation disabled, version not pending, value not a JSON object).
 - Ports, as `typing.Protocol` classes:
-  - `SecretStore`: describe a secret, read a value by stage or version, put a pending value, move a stage.
+  - `SecretStore`: describe a secret, read a value by stage or version, put a pending value, move a stage, and put
+    a value directly as current on a secret a rotation keeps in sync (a per-user secret) without rotating it.
   - `CredentialIssuer`: what each rotator does to the external system: create the new credential from the current
     value, apply it, prove it works, and clean up after promotion.
   - `ValueGenerator`: a source of new random values (Secrets Manager `GetRandomPassword` in production).
@@ -95,6 +96,9 @@ Adapters for concrete systems, each implementing a domain port:
 - `aws`: the Secrets Manager `SecretStore` and the IAM access key `CredentialIssuer` (with an STS check), over boto3
   clients passed in by the composition root.
 - `cloudflare`: the API token `CredentialIssuer`, over `urllib.request` with an injectable opener for tests.
+- `postgres`: the alternating-users `CredentialIssuer`, over a minimal PostgreSQL protocol client (TLS, SCRAM-SHA-256,
+  simple queries) built on `socket` and `ssl`, with an injectable socket factory and TLS wrapper for tests. Errors
+  keep the SQLSTATE only, since a server message can echo a statement.
 - `random_value`: the generator `CredentialIssuer` that regenerates selected keys.
 
 Adapters translate upstream failures into domain errors. They keep only the upstream error code and message, never
@@ -107,7 +111,8 @@ use case request and calls it. Unknown or malformed events fail with a domain er
 
 ### Composition
 
-`composition/<rotator>.py` per rotator (`random_value`, `iam_access_key`, `cloudflare_token`). It reads its
+`composition/<rotator>.py` per rotator (`random_value`, `iam_access_key`, `cloudflare_token`,
+`postgres_alternating_users`). It reads its
 configuration from the environment (for example the keys to regenerate, or the minter secret id), builds the boto3
 clients and adapters, and exposes `lambda_handler`. Tests build the use case with fakes instead and never import a
 composition root with real clients.
@@ -142,8 +147,11 @@ Tests follow the layers:
 - `tests/unit/composition`: each composition root end to end over fake clients, its environment configuration,
   and the secret-leak tests (every rotator and step, success and failure paths).
 - `tests/architecture`: the dependency rule.
+- `tests/integration`: adapters against a real system (PostgreSQL 18 in a throwaway container), skipped unless their
+  environment variables are set; never part of the coverage gate.
 
-Tests never call real AWS or third-party APIs. Statement and branch coverage stay at 95% or higher
+Unit tests never call real AWS or third-party APIs; the PostgreSQL unit tests run against an in-memory server that
+speaks the protocol and checks SCRAM verifiers. Statement and branch coverage stay at 95% or higher
 (`[tool.coverage.report] fail_under` in `pyproject.toml`, `branch = true`).
 
 ## Runtime

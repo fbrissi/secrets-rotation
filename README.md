@@ -23,6 +23,7 @@ are kept.
 | `random_value` | Any JSON object | Regenerates the keys in `rotate_keys` with `GetRandomPassword`. |
 | `iam_access_key` | `{"user", "access_key_id", "secret_access_key"}` | Creates a new access key, tests it with `sts:GetCallerIdentity`, promotes it, and keeps the previous key until the next rotation (IAM allows two). |
 | `cloudflare_token` | `{"token_id", "token", "account_id"?}` | Creates a new token with the same policies through a minter token, tests it, promotes it, and deletes the token from two rotations ago. Without `account_id` it handles user tokens. With `"mode": "roll"` the token rolls its own value in place: use it for the minter token, which only the Lambda uses. |
+| `postgres_alternating_users` | `{"engine", "host", "port", "dbname", "username", "password"}` | Alternates the secret between two login roles (`<name>_a` / `<name>_b`): sets a new password on the role not in use, writes its per-user secret when configured (RDS Proxy), logs in through the secret's host, promotes it. The previous role keeps working until the next rotation. |
 
 Credentials with no rotation API (GitHub App private keys, Sentry user tokens, DigitalOcean tokens) stay manual.
 
@@ -57,15 +58,47 @@ The first value of a secret is either set once by hand (`aws secretsmanager put-
 
 The module zips the whole `src/secrets_rotation` package (without `__pycache__` or compiled files), so every rotator
 ships the shared code, and points the Lambda handler at `secrets_rotation.composition.<rotator>.lambda_handler`. It
-sets `ROTATE_KEYS`, `VALUE_LENGTH`, and `EXCLUDE_PUNCTUATION` for `random_value`, and `MINTER_SECRET_ID` for
-`cloudflare_token`.
+sets `ROTATE_KEYS`, `VALUE_LENGTH`, and `EXCLUDE_PUNCTUATION` for `random_value`, `MINTER_SECRET_ID` for
+`cloudflare_token`, and `ADMIN_SECRET_ID`, `USER_SUFFIXES`, `USER_SECRET_ID_FORMAT`, `SSL_MODE`, `SSL_ROOT_CERT`, and
+`TEST_TIMEOUT_SECONDS` for `postgres_alternating_users`.
+
+### PostgreSQL alternating users
+
+The rotator needs no database driver: a small client in the standard library speaks the PostgreSQL protocol with TLS
+(always on; `verify-full` by default) and SCRAM-SHA-256. It sets passwords with `ALTER ROLE ... PASSWORD
+'SCRAM-SHA-256$...'`, so only a verifier reaches the server, its logs, and pgaudit.
+
+- Database roles: a group role (`NOLOGIN`) owns the objects and holds the privileges; two login roles are members
+  and act as it (`ALTER ROLE <name>_a SET role = <name>`). Create the login roles as the admin role, so it holds
+  `ADMIN OPTION` on them (PostgreSQL 16 and later require it to change their passwords).
+- Admin secret (`admin_secret_arn`): `{"host", "port", "dbname", "username", "password"}` of a role with
+  `CREATEROLE`, at the database endpoint (not a proxy).
+- First value: put a secret whose `username` is the `_b` role and has no password, then rotate: the first rotation
+  sets the `_a` password, so no person ever handles one.
+- In a VPC (`subnet_ids`, `security_group_ids`), the subnets need a route to Secrets Manager (NAT or an interface
+  endpoint), and the database must accept the Lambda security group.
+
+```hcl
+module "db_rotator" {
+  source = "github.com/fbrissi/secrets-rotation//terraform/rotator?ref=v0.3.0"
+
+  name                  = "rotate-app-db"
+  rotator               = "postgres_alternating_users"
+  secret_arns           = [aws_secretsmanager_secret.app_db.arn]
+  admin_secret_arn      = aws_secretsmanager_secret.db_rotator.arn
+  user_secret_arns      = [for secret in aws_secretsmanager_secret.app_db_proxy : secret.arn]
+  user_secret_id_format = "{secret_id}/proxy-{suffix}"
+  subnet_ids            = var.private_subnet_ids
+  security_group_ids    = [aws_security_group.db_rotator.id]
+}
+```
 
 ### Module inputs
 
 | Input | Default | Description |
 |---|---|---|
 | `name` | required | Lambda function and IAM role name. |
-| `rotator` | required | `random_value`, `iam_access_key`, or `cloudflare_token`. |
+| `rotator` | required | `random_value`, `iam_access_key`, `cloudflare_token`, or `postgres_alternating_users`. |
 | `secret_arns` | required | Secrets the Lambda may read and rotate. |
 | `kms_key_arns` | `[]` | Customer managed KMS keys of those secrets. |
 | `rotate_keys` | `[]` | `random_value`: keys to regenerate. |
@@ -73,6 +106,16 @@ sets `ROTATE_KEYS`, `VALUE_LENGTH`, and `EXCLUDE_PUNCTUATION` for `random_value`
 | `exclude_punctuation` | `true` | `random_value`: letters and digits only. |
 | `iam_user_arns` | `[]` | `iam_access_key`: users whose keys the Lambda manages. |
 | `minter_secret_arn` | `""` | `cloudflare_token`: secret with the minter token (`{"token": "..."}`). |
+| `admin_secret_arn` | `""` | `postgres_alternating_users` (required): secret of the role that sets the passwords. |
+| `user_secret_arns` | `[]` | `postgres_alternating_users`: per-user secrets written in `setSecret`. |
+| `user_suffixes` | `["_a", "_b"]` | `postgres_alternating_users`: the two login role suffixes. |
+| `user_secret_id_format` | `""` | `postgres_alternating_users`: per-user secret id with `{secret_id}` and `{suffix}`. |
+| `ssl_mode` | `"verify-full"` | `postgres_alternating_users`: `verify-full` or `require`. |
+| `ssl_root_cert` | `""` | `postgres_alternating_users`: CA bundle path for `verify-full` (system store when empty). |
+| `test_timeout_seconds` | `60` | `postgres_alternating_users`: login retries in `testSecret`. |
+| `timeout` | `120` | Lambda timeout in seconds. |
+| `subnet_ids` | `[]` | Subnets of the Lambda (VPC access); empty for none. |
+| `security_group_ids` | `[]` | Security groups of the Lambda in the VPC. |
 | `log_retention_days` | `90` | CloudWatch log retention. |
 | `log_kms_key_arn` | `""` | KMS key of the log group. |
 | `permissions_boundary_arn` | `""` | Permissions boundary of the Lambda role. |
@@ -156,7 +199,7 @@ applies too.
 - The Lambdas never log, raise, or return secret values; errors from AWS and third-party APIs keep only the status,
   error code, and message. Tests prove it for every rotator and step with a sentinel value.
 - Each Lambda role can read and write only the secrets it rotates, plus what its rotator needs (`iam_user_arns`,
-  the minter secret).
+  the minter secret, the PostgreSQL admin secret read-only and the per-user secrets write-only).
 - No dependencies beyond the Lambda runtime (Python 3.13 with boto3).
 
 ## Development
@@ -174,3 +217,6 @@ terraform fmt -check -recursive terraform
 terraform -chdir=terraform/rotator init -backend=false && terraform -chdir=terraform/rotator validate
 terraform -chdir=terraform/bootstrap init -backend=false && terraform -chdir=terraform/bootstrap test
 ```
+
+The PostgreSQL integration tests are skipped unless `POSTGRES_ROTATION_TEST_HOST` is set; the command to run them
+against a throwaway `postgres:18` container is in `tests/integration/test_postgres_alternating_users.py`.
