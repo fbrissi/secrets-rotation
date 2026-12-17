@@ -101,10 +101,12 @@ class SecretValue:
 
 @dataclass(frozen=True)
 class SecretMetadata:
-    """What DescribeSecret tells a rotation: whether rotation is on, and the stages of each version."""
+    """What DescribeSecret tells a rotation: whether rotation is on, the stages of each version, and the secret name
+    (rotation events carry the ARN)."""
 
     rotation_enabled: bool
     version_stages: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    name: str = ""
 
     def __post_init__(self) -> None:
         object.__setattr__(

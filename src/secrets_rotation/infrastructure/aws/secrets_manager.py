@@ -22,6 +22,7 @@ class SecretsManagerStore:
         return SecretMetadata(
             rotation_enabled=bool(response.get("RotationEnabled")),
             version_stages=response.get("VersionIdsToStages", {}),
+            name=str(response.get("Name") or ""),
         )
 
     def get_value(self, secret_id: str, *, stage: str | None = None, version_id: str | None = None) -> SecretValue:

@@ -28,6 +28,8 @@ class _Versions:
 
     def __init__(self) -> None:
         self.store: dict[str, dict[str, dict[str, Any]]] = {}
+        # Secret id (an ARN in rotation events) to secret name, for DescribeSecret.
+        self.names: dict[str, str] = {}
 
     def add(self, secret_id: str, value: Any, version: str = "v1") -> None:
         text = value if isinstance(value, str) else json.dumps(value)
@@ -83,7 +85,7 @@ class InMemoryStore(_Versions):
 
     def describe(self, secret_id: str) -> SecretMetadata:
         self.calls.append(("describe", secret_id))
-        return SecretMetadata(self.rotation, self.stages(secret_id))
+        return SecretMetadata(self.rotation, self.stages(secret_id), self.names.get(secret_id, ""))
 
     def get_value(self, secret_id: str, *, stage: str | None = None, version_id: str | None = None) -> SecretValue:
         self.calls.append(("get_value", secret_id, stage, version_id))
@@ -121,7 +123,11 @@ class FakeSecretsManager(_Versions):
 
     def describe_secret(self, SecretId: str) -> dict[str, Any]:
         self._check("DescribeSecret")
-        return {"RotationEnabled": self.rotation, "VersionIdsToStages": self.stages(SecretId)}
+        return {
+            "Name": self.names.get(SecretId, SecretId),
+            "RotationEnabled": self.rotation,
+            "VersionIdsToStages": self.stages(SecretId),
+        }
 
     def get_secret_value(self, SecretId: str, VersionId: str | None = None, VersionStage: str | None = None) -> dict:
         self._check("GetSecretValue")

@@ -78,8 +78,8 @@ class PostgresAlternatingUsersIssuer:
     """CredentialIssuer for PostgreSQL alternating users.
 
     `connector(endpoint)` opens an authenticated TLS session (`wire.connect` with the configured TLS mode).
-    `user_secret_id_format` names the per-user secret, with `{secret_id}` and `{suffix}` (the suffix without its
-    leading `_` or `-`), for example `{secret_id}/proxy-{suffix}`; empty for none.
+    `user_secret_id_format` names the per-user secret, with `{secret_id}` (the secret name, not its ARN) and
+    `{suffix}` (the suffix without its leading `_` or `-`), for example `{secret_id}/proxy-{suffix}`; empty for none.
     """
 
     def __init__(
@@ -168,7 +168,9 @@ class PostgresAlternatingUsersIssuer:
         logger.info("setSecret: %s password set on the other login role", secret_id)
 
         if self._user_secret_id_format:
-            user_secret_id = self._user_secret_id(secret_id, self._other(suffix))
+            # Rotation events carry the secret ARN; the per-user secret is named after the secret name.
+            name = self._store.describe(secret_id).name or secret_id
+            user_secret_id = self._user_secret_id(name, self._other(suffix))
             self._store.put_current(
                 user_secret_id, str(uuid.uuid4()), SecretValue({"username": target, "password": password})
             )

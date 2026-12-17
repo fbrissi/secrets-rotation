@@ -35,6 +35,13 @@ def test_describe(client):
     metadata = SecretsManagerStore(client).describe(SECRET)
     assert metadata.rotation_enabled is True
     assert metadata.stages_of(V2) == ("AWSPENDING",)
+    assert metadata.name == ""
+
+
+def test_describe_returns_the_name(client):
+    arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:example/secret-AbCdEf"
+    client.stubber.add_response("describe_secret", {"Name": SECRET, "ARN": arn}, {"SecretId": arn})
+    assert SecretsManagerStore(client).describe(arn).name == SECRET
 
 
 def test_describe_without_rotation(client):

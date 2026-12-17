@@ -131,6 +131,17 @@ def test_apply_writes_the_user_secret(store, server):
     assert f"{SECRET}/proxy-a" not in store.store
 
 
+def test_apply_names_the_user_secret_after_the_secret_name_not_the_arn(store, server):
+    arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:example/db/app-AbCdEf"
+    store.add(arn, {**APP, "password": "current-password"})
+    store.names[arn] = SECRET
+    rotator = issuer(store, server, user_secret_id_format="{secret_id}/proxy-{suffix}")
+    before = store.get_value(arn, stage=CURRENT)
+    rotator.apply(arn, before, rotator.create(arn, before))
+    assert store.current(f"{SECRET}/proxy-b")["username"] == "app_b"
+    assert not [key for key in store.store if key.startswith(f"{arn}/")]
+
+
 def test_apply_writes_a_user_secret_that_has_no_value_yet(store, server):
     rotator = issuer(store, server, user_secret_id_format="{secret_id}-{suffix}", suffixes=("-blue", "-green"))
     store.add(SECRET, {**APP, "username": "app-blue", "password": "x"})
