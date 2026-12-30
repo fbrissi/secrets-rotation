@@ -21,6 +21,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     uses: fbrissi/github-actions/.github/workflows/pr-fix.yml@v3
     permissions:
+      actions: read
       id-token: write
       checks: write
       issues: read

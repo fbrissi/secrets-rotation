@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. Release versions follow
 [Semantic Versioning](https://semver.org/).
 
+## v0.2.1
+
+- CI: PR Fix grants `actions: read` to the shared `fbrissi/github-actions` workflow, ready for its next major version
+  (no effect on `@v3`), and Dependabot ignores major updates of `fbrissi/github-actions`, so a major is adopted by
+  hand.
+
 ## v0.2.0
 
 - Rotators: `random_value`, `iam_access_key` (two-key rotation), and `cloudflare_token` (new token with the same
