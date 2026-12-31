@@ -8,6 +8,10 @@ on:
         description: Pull request number to review
         required: true
         type: string
+      instructions:
+        description: Extra instructions for this run only, appended to the agent prompt.
+        required: false
+        type: string
 
 permissions: {}
 
@@ -27,6 +31,7 @@ jobs:
       app-secrets-id: ${{ vars.AI_APPS_SECRET_ID }}
       publish-environment: ai-publish
       pr-number: ${{ inputs.pr_number }}
+      instructions: ${{ inputs.instructions }}
       # The reviewer reads the installed packages; a failed install does not stop the review.
       install-policy: optional
       dependency-source-paths: .venv
