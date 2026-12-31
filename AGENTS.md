@@ -84,7 +84,7 @@ release heading (the `Quality / release-note` check). Merging it creates the mat
 
 ## AI pull-request loop
 
-Shared `fbrissi/github-actions` workflows (`@v2`, `ai-skills-ref: v1`). There is no QA stage: the repository has no
+Shared `fbrissi/github-actions` workflows (`@v4`, with the `ai-skills` version it installs by default). There is no QA stage: the repository has no
 UI or test environment, so the review alone drives the loop.
 
 - On each non-draft pull request push that passes Quality Checks, `quality-checks.yml` dispatches `code-review.yml`
@@ -99,7 +99,7 @@ UI or test environment, so the review alone drives the loop.
   after a safe read-only agent review, never forced.
 - One App (`AGENT_APP_*`) reviews, fixes, and rates, in the `code-review` environment. Model variables: `AI_HARNESS`,
   `CLAUDE_MODEL`, `CLAUDE_EFFORT`, `OPENCODE_MODEL`, `OPENCODE_VARIANT`, and their `_<STAGE>` overrides.
-- The AI workflows use `fbrissi/github-actions@v3` and read their credentials from AWS Secrets Manager through GitHub
+- The AI workflows use `fbrissi/github-actions@v4` and read their credentials from AWS Secrets Manager through GitHub
   OIDC, split by job: `AI_MODELS_ROLE_ARN`/`AI_MODELS_SECRET_ID` (model tokens, for the agent jobs),
   `AI_APPS_ROLE_ARN`/`AI_APPS_SECRET_ID` (App private keys, only for publish jobs in the `ai-publish` environment), and
   `AI_TASK_ROLE_ARN`/`AI_TASK_SECRET_ID` with `TASK_APP_CLIENT_ID` (the task App the dependency-update agent holds, in

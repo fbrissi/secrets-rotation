@@ -20,7 +20,7 @@ jobs:
   merge-decision:
     name: Merge Decision
     if: github.ref == 'refs/heads/main'
-    uses: fbrissi/github-actions/.github/workflows/merge-decision.yml@v3
+    uses: fbrissi/github-actions/.github/workflows/merge-decision.yml@v4
     permissions:
       id-token: write
       actions: read
@@ -41,8 +41,9 @@ jobs:
       # The same pull requests as PR Fix (pr-fix.yml), so the gate only waits for a pass the pull request could get.
       branch-prefixes: release/ hotfix/ bugfix/
       fix-branch-prefixes: release/ hotfix/ bugfix/
+      # No QA in this repository: without this, the gate would wait for a check that never comes.
+      qa-check-name: ""
       environment: code-review
-      ai-skills-ref: v1
       harness: ${{ vars.AI_HARNESS }}
       opencode-model: ${{ vars.OPENCODE_MODEL_MERGE_DECISION || vars.OPENCODE_MODEL }}
       opencode-variant: ${{ vars.OPENCODE_VARIANT_MERGE_DECISION || vars.OPENCODE_VARIANT }}

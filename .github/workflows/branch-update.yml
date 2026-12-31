@@ -32,7 +32,7 @@ jobs:
   update:
     name: Branch Update
     if: github.ref == 'refs/heads/main'
-    uses: fbrissi/github-actions/.github/workflows/branch-update.yml@v3
+    uses: fbrissi/github-actions/.github/workflows/branch-update.yml@v4
     permissions:
       id-token: write
       contents: write

@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. Release versions follow
 [Semantic Versioning](https://semver.org/).
 
+## v0.2.1
+
+- CI: the shared workflows move to `fbrissi/github-actions@v4`, where the recorded verdict of the code review decides
+  instead of its stars. PR Fix grants `actions: read` and PR Feedback `pull-requests: write`, Merge Decision and PR Fix
+  declare that there is no QA (`qa-check-name: ""`), and the reviewer reads the installed Python packages. The modules do
+  not change.
+- CI: Dependabot ignores major updates of `fbrissi/github-actions`, so a major is adopted by hand.
+- Development tools: boto3 1.45.3 (tests only; the Lambda runtime provides its own), import-linter 2.18, and ruff 0.17.8.
+
 ## v0.2.0
 
 - Rotators: `random_value`, `iam_access_key` (two-key rotation), and `cloudflare_token` (new token with the same
