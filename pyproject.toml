@@ -13,11 +13,11 @@ dependencies = []
 # Development and CI only (`python -m pip install --group dev`, pip 25.1 or later). boto3 is here for the tests; the
 # Lambda runtime provides it in production.
 dev = [
-    "boto3==1.44.23",
-    "import-linter==2.17",
+    "boto3==1.45.3",
+    "import-linter==2.18",
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
-    "ruff==0.17.7",
+    "ruff==0.17.8",
 ]
 
 [tool.ruff]

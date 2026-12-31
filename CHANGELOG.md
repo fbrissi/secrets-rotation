@@ -10,6 +10,7 @@ All notable changes to this project are documented here. Release versions follow
   declare that there is no QA (`qa-check-name: ""`), and the reviewer reads the installed Python packages. The modules do
   not change.
 - CI: Dependabot ignores major updates of `fbrissi/github-actions`, so a major is adopted by hand.
+- Development tools: boto3 1.45.3 (tests only; the Lambda runtime provides its own), import-linter 2.18, and ruff 0.17.8.
 
 ## v0.2.0
 
