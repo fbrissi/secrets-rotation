@@ -1,7 +1,7 @@
 name: PR Feedback
 
-# Turns each review into a PR Fix (changes requested, or comments) or Merge Decision (approved, or a clean ★★★★★
-# grade) dispatch on the default branch, so a pull request cannot change its own fixer or merger. There is no QA in
+# Turns each review into a PR Fix (changes requested, or comments) or Merge Decision (approved) dispatch on the
+# default branch, so a pull request cannot change its own fixer or merger. There is no QA in
 # this repository, so the review alone decides (fbrissi/github-actions docs/workflows/pr-feedback-dispatch.md).
 on:
   pull_request_review:
@@ -12,10 +12,10 @@ permissions: {}
 jobs:
   dispatch:
     name: PR Feedback
-    uses: fbrissi/github-actions/.github/workflows/pr-feedback-dispatch.yml@v3
+    uses: fbrissi/github-actions/.github/workflows/pr-feedback-dispatch.yml@v4
     permissions:
       actions: write
-      pull-requests: read
+      pull-requests: write
     with:
       # One App (AGENT_APP_*) reviews and fixes: its reply-only reviews (fix replies) never dispatch a fix, while its
       # new reviews still do. Set the AGENT_APP_SLUG variable to the App's slug.

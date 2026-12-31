@@ -19,7 +19,7 @@ jobs:
   pr-fix:
     name: PR Fix
     if: github.ref == 'refs/heads/main'
-    uses: fbrissi/github-actions/.github/workflows/pr-fix.yml@v3
+    uses: fbrissi/github-actions/.github/workflows/pr-fix.yml@v4
     permissions:
       actions: read
       id-token: write
@@ -40,8 +40,9 @@ jobs:
       max-rounds: 3
       # Past max-rounds a green head gets the merge decision instead of an escalation.
       merge-workflow: merge-decision.yml
+      # No QA in this repository: without this, the gate would wait for a check that never comes.
+      qa-check-name: ""
       environment: code-review
-      ai-skills-ref: v1
       harness: ${{ vars.AI_HARNESS }}
       opencode-model: ${{ vars.OPENCODE_MODEL_PR_FIX || vars.OPENCODE_MODEL }}
       opencode-variant: ${{ vars.OPENCODE_VARIANT_PR_FIX || vars.OPENCODE_VARIANT }}

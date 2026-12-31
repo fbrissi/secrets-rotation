@@ -5,9 +5,11 @@ All notable changes to this project are documented here. Release versions follow
 
 ## v0.2.1
 
-- CI: PR Fix grants `actions: read` to the shared `fbrissi/github-actions` workflow, ready for its next major version
-  (no effect on `@v3`), and Dependabot ignores major updates of `fbrissi/github-actions`, so a major is adopted by
-  hand.
+- CI: the shared workflows move to `fbrissi/github-actions@v4`, where the recorded verdict of the code review decides
+  instead of its stars. PR Fix grants `actions: read` and PR Feedback `pull-requests: write`, Merge Decision and PR Fix
+  declare that there is no QA (`qa-check-name: ""`), and the reviewer reads the installed Python packages. The modules do
+  not change.
+- CI: Dependabot ignores major updates of `fbrissi/github-actions`, so a major is adopted by hand.
 
 ## v0.2.0
 

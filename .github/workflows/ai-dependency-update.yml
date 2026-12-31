@@ -30,7 +30,7 @@ jobs:
     name: AI Dependency Update
     # Skipped while the client-id variable is empty. The agent's token comes from the task App (TASK_APP_CLIENT_ID, key in the task secret); publish jobs use the apps secret.
     if: github.ref == 'refs/heads/main' && vars.AGENT_APP_CLIENT_ID != ''
-    uses: fbrissi/github-actions/.github/workflows/ai-task.yml@v3
+    uses: fbrissi/github-actions/.github/workflows/ai-task.yml@v4
     permissions:
       id-token: write
       contents: read
@@ -49,7 +49,6 @@ jobs:
       opencode-variant: ${{ vars.OPENCODE_VARIANT_DEPENDENCY_UPDATE || vars.OPENCODE_VARIANT }}
       claude-model: ${{ vars.CLAUDE_MODEL_DEPENDENCY_UPDATE || vars.CLAUDE_MODEL }}
       claude-effort: ${{ vars.CLAUDE_EFFORT_DEPENDENCY_UPDATE || vars.CLAUDE_EFFORT }}
-      ai-skills-ref: v1
       requested-by: ${{ inputs.requested_by }}
       instructions: ${{ inputs.instructions }}
       base-branch: main
