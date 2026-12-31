@@ -9,7 +9,7 @@ import logging
 
 from secrets_rotation.domain.errors import (
     RotationDisabledError,
-    RotationError,
+    SecretNotFoundError,
     UnknownVersionError,
     VersionNotPendingError,
 )
@@ -58,7 +58,7 @@ class RotateSecret:
     def _create(self, secret_id: str, token: str) -> None:
         try:
             self._pending(secret_id, token)
-        except RotationError:
+        except SecretNotFoundError:
             pending = self._issuer.create(secret_id, self._current(secret_id))
             self._store.put_pending(secret_id, token, pending)
 
