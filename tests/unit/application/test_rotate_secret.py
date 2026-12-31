@@ -8,6 +8,7 @@ from secrets_rotation.domain.errors import (
     InvalidSecretValueError,
     RotationDisabledError,
     UnknownVersionError,
+    UpstreamError,
     VersionNotPendingError,
 )
 from secrets_rotation.domain.model import RotationRequest, RotationStep, SecretValue
@@ -102,6 +103,23 @@ def test_create_is_idempotent(store):
     use_case.execute(request("createSecret"))
     assert store.store[SECRET]["v2"]["value"] == first
     assert [call[0] for call in issuer.calls] == ["create"]
+
+
+def test_create_does_not_overwrite_pending_on_a_read_failure(store):
+    issuer = RecordingIssuer()
+
+    read = store.get_value
+
+    def fail(secret_id, *, stage=None, version_id=None):
+        if stage == PENDING:
+            raise UpstreamError("throttled")
+        return read(secret_id, stage=stage, version_id=version_id)
+
+    store.get_value = fail
+    with pytest.raises(UpstreamError):
+        RotateSecret(store, issuer).execute(request("createSecret"))
+    assert issuer.calls == []
+    assert ("put_pending", SECRET, "v2") not in store.calls
 
 
 def test_create_reads_current_and_stores_pending(store):
