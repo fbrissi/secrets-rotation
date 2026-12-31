@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. Release versions follow
 [Semantic Versioning](https://semver.org/).
 
+## v0.2.2
+
+- CI: `/ai-resume` in a pull request or issue comment restarts an AI stage that stopped for a human, as its handoff
+  comment already suggests. The modules do not change.
+
 ## v0.2.1
 
 - CI: the shared workflows move to `fbrissi/github-actions@v4`, where the recorded verdict of the code review decides

@@ -1,0 +1,25 @@
+name: AI Resume
+
+# A new comment whose first line starts with `/ai-resume [stage] [instructions]`, by an owner, member, or collaborator,
+# re-runs the stopped AI stage on main (the newest open handoff when no stage is named). The shared workflow also checks
+# that the author has write access and marks the handoff resumed before dispatching.
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  resume:
+    name: AI Resume
+    if: >-
+      startsWith(github.event.comment.body, '/ai-resume') &&
+      github.event.comment.user.type != 'Bot' &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+    uses: fbrissi/github-actions/.github/workflows/ai-resume.yml@v4
+    permissions:
+      id-token: write
+    with:
+      aws-role-to-assume: ${{ vars.AI_APPS_ROLE_ARN }}
+      secrets-id: ${{ vars.AI_APPS_SECRET_ID }}
+      environment: ai-publish

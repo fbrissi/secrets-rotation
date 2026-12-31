@@ -95,6 +95,8 @@ UI or test environment, so the review alone drives the loop.
   before `ai:needs-human`. Merge Decision has `auto-merge: false`: it rates the risk and holds, and a person merges.
 - `ai-dependency-update.yml` runs the shared `dependency-update` task weekly (profile
   [`docs/ai/dependency-updates.md`](docs/ai/dependency-updates.md)).
+- `ai-resume.yml` (`/ai-resume [stage] [instructions]` comment by a person with write access) restarts a stage that
+  stopped for a human.
 - `branch-update.yml` (by hand) and `branch-update-command.yml` (`/branch-update` comment) bring a branch up to date
   after a safe read-only agent review, never forced.
 - One App (`AGENT_APP_*`) reviews, fixes, and rates, in the `code-review` environment. Model variables: `AI_HARNESS`,
