@@ -79,6 +79,13 @@ def test_secret_value_accessors_and_copies():
     assert value["key"] == SENTINEL
 
 
+def test_secret_value_copy_adds_keys_the_original_does_not_have():
+    value = SecretValue({"keep": "same"})
+    updated = value.with_values({"added": "new"})
+    assert updated.as_dict() == {"keep": "same", "added": "new"}
+    assert "added" not in value
+
+
 def test_secret_value_repr_hides_values():
     value = SecretValue({"token": SENTINEL})
     assert repr(value) == "SecretValue(keys=['token'])"
